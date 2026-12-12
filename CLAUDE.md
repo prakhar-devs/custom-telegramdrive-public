@@ -46,10 +46,13 @@ Short reference for agents working in this fork. Always follow `AGENTS.md` (E2E-
 9. **Fast-Scroll Thumbnail Prioritization:**
    - Added `AbortController` cancel-on-unmount in `FileCard.tsx` (0ms delay on channel switch) and a `12`-slot LIFO queue in `imagePreviewCache.ts` (`loadThumbnail`) so visible thumbnails load immediately without waiting behind scrolled-past items.
 
+10. **Removed Browser "Desktop App Required" Guard:**
+    - Removed the `isBrowser` (`!('__TAURI_INTERNALS__' in window)`) check in `AuthWizard.tsx` so the app UI renders in a regular browser instead of showing the "Desktop App Required" blocker screen. (Note: Tauri `invoke()` backend calls still require the desktop/Tauri runtime unless bridged/mocked.)
+
 ## Modified & Added Files
 
 - `app/src/App.tsx` — Removed `AdGateway` / `sponsor-check` / `ad_click_thanks` flow.
-- `app/src/components/shared/AuthWizard.tsx` — Removed unused `Heart` import (login Donate UI removed).
+- `app/src/components/shared/AuthWizard.tsx` — Removed unused `Heart` import (login Donate UI removed) and removed the `isBrowser` / `Desktop App Required` blocker screen.
 - `app/src/components/desktop/DesktopDashboard.tsx` — Removed `DesktopAdBanner` and `SupporterOfferDialog` mounts.
 - `app/src/components/mobile/MobileDashboard.tsx` — Removed `AdsterraBanner` and `SupporterOfferDialog` mounts.
 - `app/src/components/dev/DesignGallery.tsx` — Removed unused `DesktopAdBanner` import.
