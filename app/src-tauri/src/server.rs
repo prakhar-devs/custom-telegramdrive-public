@@ -1048,16 +1048,56 @@ fn telegram_media_chunks(
     media: &Media,
     start: u64,
 ) -> impl futures::Stream<Item = Result<web::Bytes, actix_web::Error>> + use<> {
-    const CHUNK_SIZE: i32 = 65_536;
+    use futures::stream::{FuturesOrdered, StreamExt};
+
+    const CHUNK_SIZE: i32 = 524_288;
     const CDN_ALIGNMENT: u64 = 524_288;
+    const PREFETCH_CONCURRENCY: usize = 4;
+
     let aligned_start = (start / CDN_ALIGNMENT) * CDN_ALIGNMENT;
-    let mut iterator = client
-        .iter_download(media)
-        .chunk_size(CHUNK_SIZE)
-        .skip_chunks((aligned_start / CHUNK_SIZE as u64) as i32);
+    let first_chunk = (aligned_start / CHUNK_SIZE as u64) as i32;
+    let client = client.clone();
+    let media = media.clone();
+
+    let fetch_chunk = move |chunk_idx: i32| {
+        let client = client.clone();
+        let media = media.clone();
+        async move {
+            client
+                .iter_download(&media)
+                .chunk_size(CHUNK_SIZE)
+                .skip_chunks(chunk_idx)
+                .next()
+                .await
+        }
+    };
+
     async_stream::stream! {
-        while let Some(chunk) = iterator.next().await.transpose() {
-            yield chunk.map(web::Bytes::from).map_err(actix_web::error::ErrorBadGateway);
+        let mut in_flight = FuturesOrdered::new();
+        let mut next_chunk = first_chunk;
+
+        for _ in 0..PREFETCH_CONCURRENCY {
+            in_flight.push_back(fetch_chunk(next_chunk));
+            next_chunk += 1;
+        }
+
+        while let Some(result) = in_flight.next().await {
+            match result {
+                Ok(Some(chunk)) => {
+                    let is_last = chunk.len() < CHUNK_SIZE as usize;
+                    yield Ok(web::Bytes::from(chunk));
+                    if is_last {
+                        break;
+                    }
+                    in_flight.push_back(fetch_chunk(next_chunk));
+                    next_chunk += 1;
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    yield Err(actix_web::error::ErrorBadGateway(error));
+                    break;
+                }
+            }
         }
     }
 }

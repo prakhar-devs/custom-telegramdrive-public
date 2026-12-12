@@ -818,7 +818,7 @@ pub async fn cache_original(
     use tokio::io::AsyncWriteExt;
 
     let mut download_iter = client.iter_download(media);
-    download_iter = download_iter.chunk_size(65536);
+    download_iter = download_iter.chunk_size(524_288);
     let mut downloaded: u64 = 0;
 
     loop {
@@ -1515,6 +1515,7 @@ pub async fn cmd_prepare_transcoded_stream(
         error: None,
     })
 }
+
 
 #[tauri::command]
 pub async fn cmd_get_transcode_status(
