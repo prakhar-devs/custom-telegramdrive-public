@@ -10,7 +10,37 @@ export function PlaybackControls({ playback }: { playback: DesktopPlayback }) {
     const { t } = useTranslation();
     const [expanded, setExpanded] = useState(false);
     const [bookmarkLabel, setBookmarkLabel] = useState('');
+    const playedPct = playback.durationMs > 0 ? Math.min(100, (playback.positionMs / playback.durationMs) * 100) : 0;
     return <div className="playback-controls" onClick={event => event.stopPropagation()}>
+        {playback.durationMs > 0 && (
+            <div
+                role="slider"
+                aria-label={t('playback.seek_bar', { defaultValue: 'Seek and buffer progress' })}
+                aria-valuemin={0}
+                aria-valuemax={playback.durationMs}
+                aria-valuenow={playback.positionMs}
+                tabIndex={0}
+                onClick={event => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    if (rect.width <= 0) return;
+                    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+                    playback.seek(ratio * playback.durationMs);
+                }}
+                className="relative mb-2 h-1.5 w-full cursor-pointer overflow-hidden rounded-full bg-white/10"
+            >
+                {playback.bufferedRanges.map((range, index) => (
+                    <div
+                        key={index}
+                        className="pointer-events-none absolute inset-y-0 rounded-full"
+                        style={{ left: `${range.startPct}%`, width: `${Math.max(0, range.endPct - range.startPct)}%`, background: 'rgba(255,255,255,0.38)' }}
+                    />
+                ))}
+                <div
+                    className="pointer-events-none absolute inset-y-0 left-0 rounded-full bg-app-accent"
+                    style={{ width: `${playedPct}%` }}
+                />
+            </div>
+        )}
         <div className="playback-controls-row">
             <div className="playback-control-group">
                 <button type="button" className="viewer-control playback-action" onClick={() => playback.skip(-10)} aria-label={t('playback.skip_back')}><SkipBack className="h-4 w-4" /><span>{t('playback.ten_seconds')}</span></button>

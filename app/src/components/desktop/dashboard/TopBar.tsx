@@ -14,6 +14,7 @@ import {
     List,
     Moon,
     MoreHorizontal,
+    RefreshCw,
     Settings,
     Share2,
     Keyboard,
@@ -48,6 +49,8 @@ interface TopBarProps {
     onDownloadFolder: () => void;
     onClearSelection: () => void;
     onUploadClick: () => void;
+    onSync?: () => void;
+    isSyncing?: boolean;
     viewMode: 'grid' | 'list';
     setViewMode: (mode: 'grid' | 'list') => void;
     cardScale: number;
@@ -77,6 +80,8 @@ export function TopBar({
     onDownloadFolder,
     onClearSelection,
     onUploadClick,
+    onSync,
+    isSyncing,
     viewMode,
     setViewMode,
     cardScale,
@@ -168,6 +173,15 @@ export function TopBar({
                         </div>
                     )}
                     <Button variant="primary" onClick={onUploadClick} leadingIcon={<UploadCloud className={toolbarIcon} />} className="toolbar-upload-action">{t('common.upload')}</Button>
+                    {onSync && (
+                        <IconButton
+                            label={isSyncing ? t('common.syncing') : t('common.sync')}
+                            onClick={onSync}
+                            disabled={isSyncing}
+                        >
+                            <RefreshCw className={`${toolbarIcon} ${isSyncing ? 'animate-spin' : ''}`} />
+                        </IconButton>
+                    )}
                     <div className="relative" ref={moreRef}>
                         <IconButton label={t('common.preferences')} onClick={toggleMore} aria-expanded={showMore}>
                             <MoreHorizontal className={toolbarIcon} />

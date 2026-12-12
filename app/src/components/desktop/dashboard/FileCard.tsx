@@ -12,6 +12,7 @@ import { useCachedVariants } from '../../../hooks/useCachedVariants';
 import { VideoMetaBadge } from '../../shared/VideoMetaBadge';
 import { Skeleton } from '../../ui';
 import { EncryptionBadge } from '../../shared/EncryptionBadge';
+import { isVideoFile } from '../../../utils';
 import { describeFileActions } from './fileActionDescriptors';
 import i18n from '../../../i18n';
 
@@ -31,10 +32,13 @@ interface FileCardProps {
     disableDrag?: boolean;
 }
 
-// Check if file is an image type that can have a thumbnail
-function hasThumbnail(filename: string): boolean {
-    const ext = filename.split('.').pop()?.toLowerCase() || '';
-    return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v'].includes(ext);
+// Check if file is an image or video that can have a thumbnail
+function hasThumbnail(file: TelegramFile): boolean {
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v', 'heic', 'heif'].includes(ext)) {
+        return true;
+    }
+    return isVideoFile(file.name, file.mime_type) || Boolean(file.mime_type?.toLowerCase().startsWith('image/'));
 }
 
 
@@ -93,19 +97,21 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
     );
     const cachedQualities = (cachedVariants || []).filter(v => v.available).map(v => v.quality);
 
-    // Lazy load thumbnail for image files
+    // Lazy load thumbnail (cancellable on unmount)
     useEffect(() => {
-        if (isFolder || file.is_multipart || !hasThumbnail(file.name)) return;
+        if (isFolder || file.is_multipart || !hasThumbnail(file)) return;
 
         let cancelled = false;
+        const controller = new AbortController();
         const cached = getCachedThumbnail(file.id, sourceFolderId);
         setThumbnail(cached);
         setThumbnailLoading(!cached);
         setThumbnailReady(Boolean(cached));
+        if (cached) return () => { cancelled = true; };
 
-        loadThumbnail(file.id, sourceFolderId).then((result) => {
+        loadThumbnail(file.id, sourceFolderId, controller.signal).then((result) => {
             if (!cancelled && result) {
-                if (result !== cached) setThumbnailReady(false);
+                setThumbnailReady(false);
                 setThumbnail(result);
             }
         }).catch(() => {
@@ -114,7 +120,10 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
             if (!cancelled) setThumbnailLoading(false);
         });
 
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
     }, [file, sourceFolderId, isFolder, thumbnailVersion]);
 
     return (
@@ -161,7 +170,7 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                     <div className="file-card-icon absolute inset-x-0 bottom-12 top-0 flex items-center justify-center p-3">
                         {isFolder ? (
                             <Folder className="h-10 w-10 max-h-full max-w-full shrink-0 text-app-accent" strokeWidth={1.6} />
-                        ) : thumbnailLoading && hasThumbnail(file.name) ? (
+                        ) : thumbnailLoading && hasThumbnail(file) ? (
                             <Skeleton className="h-10 w-10 shrink-0" />
                         ) : (
                             <FileTypeIcon filename={file.name} size="lg" className="h-10 w-10 max-h-full max-w-full shrink-0" />
