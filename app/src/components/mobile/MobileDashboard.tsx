@@ -9,13 +9,11 @@ import { toast } from 'sonner';
 import { BottomNavBar } from './BottomNavBar';
 import { TouchFileList } from './TouchFileList';
 import { ThemeToggle } from '../shared/ThemeToggle';
-import AdsterraBanner from '../shared/AdsterraBanner';
 import { DriveConceptTour } from '../desktop/dashboard/DriveConceptTour';
 import { ActionPopover, ActionItem } from './ActionPopover';
 import { ShareDialog } from '../desktop/dashboard/ShareDialog';
 import { RenameFolderSheet } from './RenameFolderSheet';
 import { MobileSupporterCard } from './MobileSupporterCard';
-import { SupporterOfferDialog } from '../shared/SupporterOfferDialog';
 import { usePlatform } from '../../hooks/usePlatform';
 import { useTelegramConnection } from '../../hooks/useTelegramConnection';
 import { useFileUpload } from '../../hooks/useFileUpload';
@@ -37,9 +35,6 @@ import { evaluateAndroidTransferPolicy, type AndroidTransferEnvironment } from '
 import { effectiveVideoUploadMode } from '../../services/videoUploadMode';
 import {
   shouldOfferNewSupporterPurchase,
-  shouldShowSupporterPrompt,
-  SUPPORTER_VALUE_MOMENT_EVENT,
-  type SupporterPromptTrigger,
 } from '../../services/supporterVisibility';
 import i18n from '../../i18n';
 
@@ -88,7 +83,6 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
   const { settings, updateSetting, isLoaded: settingsLoaded } = useSettings();
   const { status: supporterStatus } = useSupporter();
   const [showHelp, setShowHelp] = useState(false);
-  const [supporterOfferTrigger, setSupporterOfferTrigger] = useState<SupporterPromptTrigger | null>(null);
 
   // ── Android deep-link listener (https://t.me/ links) ──────────────────
   useEffect(() => {
@@ -363,14 +357,6 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
     updateSetting,
   ]);
 
-  // The in-app sponsor placement is TV-safe and remains available to free users.
-  // Keep it suppressed during media, previews, dialogs, and active transfers so it
-  // never covers playback controls or interrupts a bandwidth-sensitive operation.
-  const adVisible = !playingFile && !pdfFile && !previewFile && !shareFile && !bulkShareLinks
-    && !showHelp && !supporterOfferTrigger && settings.driveTourSeen
-    && !uploadQueue.some(item => ['pending', 'uploading', 'downloading', 'encrypting', 'verifying'].includes(item.status))
-    && !downloadQueue.some(item => ['pending', 'cooldown', 'downloading', 'decrypting', 'verifying'].includes(item.status));
-
   const activeUploadCount = uploadQueue.filter(item => ['pending', 'uploading', 'downloading', 'encrypting', 'verifying'].includes(item.status)).length;
   const activeDownloadCount = downloadQueue.filter(item => ['pending', 'cooldown', 'downloading', 'decrypting', 'verifying'].includes(item.status)).length;
   const pausedUploadCount = uploadQueue.filter(item => item.status === 'paused').length;
@@ -581,47 +567,6 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
       });
     });
   }, []);
-
-  const showSupporterOffer = useCallback((trigger: SupporterPromptTrigger) => {
-    if (!settingsLoaded || !settings.driveTourSeen) return;
-    if (!shouldShowSupporterPrompt(supporterStatus, settings.supporterPromptLastShownAt)) return;
-    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-    if (playingFile || pdfFile || previewFile || shareFile || bulkShareLinks || showHelp
-      || folderActionMenu || renameFolder || isSidebarOpen) return;
-
-    updateSetting('supporterPromptLastShownAt', Date.now());
-    setSupporterOfferTrigger(trigger);
-  }, [
-    bulkShareLinks,
-    folderActionMenu,
-    isSidebarOpen,
-    pdfFile,
-    playingFile,
-    previewFile,
-    renameFolder,
-    settings.driveTourSeen,
-    settings.supporterPromptLastShownAt,
-    settingsLoaded,
-    shareFile,
-    showHelp,
-    supporterStatus,
-    updateSetting,
-  ]);
-
-  useEffect(() => {
-    if (supporterStatus.ad_free) setSupporterOfferTrigger(null);
-  }, [supporterStatus.ad_free]);
-
-  useEffect(() => {
-    const handleValueMoment = (event: Event) => {
-      const moment = (event as CustomEvent<{ moment?: SupporterPromptTrigger }>).detail?.moment;
-      if (moment === 'upload_completed' || moment === 'download_completed') {
-        showSupporterOffer(moment);
-      }
-    };
-    window.addEventListener(SUPPORTER_VALUE_MOMENT_EVENT, handleValueMoment);
-    return () => window.removeEventListener(SUPPORTER_VALUE_MOMENT_EVENT, handleValueMoment);
-  }, [showSupporterOffer]);
 
   const handleFolderVisibilityToggle = useCallback(async (folder: TelegramFolder) => {
     const isPublic = folder.is_public || !!folder.username;
@@ -1627,16 +1572,6 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
       {/* Floating Bottom Nav Bar */}
       <BottomNavBar activeTab={activeTab} setActiveTab={setActiveTab} isAndroid={isAndroid} isTelevision={isTelevision} />
 
-      {/* Adsterra Banner (Android only) — z-[60] keeps it above the BottomNavBar (z-50).
-           Positioned at bottom-[144px] to sit cleanly above the nav bar (~60px tall, at bottom-20=80px). */}
-      <div className={`fixed bottom-[144px] left-0 right-0 z-[60] ${isTelevision ? 'tv-sponsor-placement' : ''}`}>
-        <AdsterraBanner
-          visible={adVisible}
-          onSupport={openMobileSupporter}
-          onManualDismiss={() => showSupporterOffer('ad_dismissed')}
-        />
-      </div>
-
       {/* Previews Overlays (Media, PDF & Images) */}
       {playingFile && (
         <LazyFeatureBoundary>
@@ -1693,15 +1628,6 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
       )}
 
       {showHelp && <LazyFeatureBoundary><LazyHelpCenterDialog onClose={() => setShowHelp(false)} /></LazyFeatureBoundary>}
-
-      {supporterOfferTrigger && (
-        <SupporterOfferDialog
-          trigger={supporterOfferTrigger}
-          presentation={isTelevision ? 'tv-dialog' : 'bottom-sheet'}
-          onClose={() => setSupporterOfferTrigger(null)}
-          onOpenSupporter={openMobileSupporter}
-        />
-      )}
 
       {/* Bulk Share Results Modal */}
       {bulkShareLinks && (

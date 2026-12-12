@@ -32,7 +32,6 @@ import { TopBar } from './dashboard/TopBar';
 import { FileExplorer, type SortDirection, type SortField } from './dashboard/FileExplorer';
 import { ExternalDropBlocker } from './dashboard/ExternalDropBlocker';
 import type { SettingsTab } from './dashboard/SettingsModal';
-import { DesktopAdBanner } from './dashboard/DesktopAdBanner';
 import { LazyFeatureBoundary } from '../shared/LazyFeatureBoundary';
 import { SyncDashboard } from './sync/SyncDashboard';
 import { Files } from 'lucide-react';
@@ -49,8 +48,6 @@ import { useSettings } from '../../context/SettingsContext';
 import { useActionScope } from '../../hooks/useActionScope';
 import { useSupporter } from '../../context/SupporterContext';
 import { DEFAULT_SEARCH_FILTERS, filterAndRankFiles, type FileSearchFilters } from '../../services/fileSearch';
-import { useSupporterPrompt } from '../../hooks/useSupporterPrompt';
-import { type SupporterPromptTrigger } from '../../services/supporterVisibility';
 import { driveGuideProgressFor, newDriveGuideProgress, sameDriveGuideFile } from '../../services/driveGuide';
 import { markDesktopFrontendReady, markDesktopFrontendUnready, type DesktopNavigationRequest } from '../../services/desktopLifecycle';
 import { fileQueryKey, invalidateFolderFileQueries, refreshFolderFiles, updateFileQueryData } from '../../services/fileListRefresh';
@@ -67,7 +64,6 @@ const LazyMediaPlayer = lazy(() => import('./dashboard/MediaPlayer').then((modul
 const LazyPdfViewer = lazy(() => import('./dashboard/PdfViewer').then((module) => ({ default: module.PdfViewer })));
 const LazyArchiveViewerModal = lazy(() => import('./dashboard/ArchiveViewerModal').then((module) => ({ default: module.ArchiveViewerModal })));
 const LazySettingsModal = lazy(() => import('./dashboard/SettingsModal').then((module) => ({ default: module.SettingsModal })));
-const SupporterOfferDialog = lazy(() => import('../shared/SupporterOfferDialog').then(module => ({ default: module.SupporterOfferDialog })));
 const LazyHelpCenterDialog = lazy(() => import('./dashboard/HelpCenterDialog').then((module) => ({ default: module.HelpCenterDialog })));
 const LazyWorkspaceHub = lazy(() => import('../workspace/WorkspaceHub').then(module => ({ default: module.WorkspaceHub })));
 const LazyMoveToFolderModal = lazy(() => import('./dashboard/MoveToFolderModal').then(module => ({ default: module.MoveToFolderModal })));
@@ -153,7 +149,6 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     const [showHelp, setShowHelp] = useState(false);
     const [pendingGuideAction, setPendingGuideAction] = useState<{ ownerId: string; file: DriveGuideFileRef; action: 'open' } | null>(null);
     const [guideActionBusy, setGuideActionBusy] = useState(false);
-    const [supporterOfferTrigger, setSupporterOfferTrigger] = useState<SupporterPromptTrigger | null>(null);
     const [createFolderRequest, setCreateFolderRequest] = useState(0);
     const [activeSmartView, setActiveSmartView] = useState<SmartView | null>('recents');
     const [insightSummary, setInsightSummary] = useState<{ scope: string; count: number; complete: boolean } | null>(null);
@@ -352,13 +347,13 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     useEffect(() => { if (isCrossFolderView) setSelectedIds([]); }, [isCrossFolderView]);
 
     const handleManualSync = useCallback(async () => {
-        await handleSyncFolders();
-        if (activeSmartView === null) {
-            await queryClient.invalidateQueries({
+        const refreshCurrentFolder = activeSmartView === null
+            ? queryClient.invalidateQueries({
                 queryKey: fileQueryKey(accountId, activeFolderId),
                 exact: true,
-            });
-        }
+            })
+            : Promise.resolve();
+        await Promise.all([refreshCurrentFolder, handleSyncFolders()]);
     }, [accountId, activeFolderId, activeSmartView, handleSyncFolders, queryClient]);
 
     const { data: bandwidth } = useQuery({
@@ -414,17 +409,6 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         }
     }, [accountId, activeFolderId, guideProgress?.uploadedFile?.messageId, guideProgress?.downloaded, guideProgress?.opened,
         previewFile, playingFile, pdfFile, archiveViewFile, guideActionBusy, updateDriveGuide]);
-
-    const showSupporterOffer = useSupporterPrompt(
-        Boolean(!accountId || isLoading || isSyncing || previewFile || playingFile || pdfFile || archiveViewFile
-            || localPreview || showSettings || showMoveModal || shareFile || showRemoteUpload || showHelp
-            || showShortcuts || showFirstFileGuide || renameFolder || renameFileTarget || bulkShareLinks || bulkShareLoading
-            || internalDrag || selectedIds.length || workspaceKeys !== null || searchTerm
-            || uploadQueue.some(item => ['pending', 'uploading', 'downloading', 'encrypting', 'verifying'].includes(item.status))
-            || downloadQueue.some(item => ['pending', 'cooldown', 'downloading', 'decrypting', 'verifying'].includes(item.status))),
-        setSupporterOfferTrigger,
-    );
-
     const {
         handleDelete, handleBulkDelete, handleBulkDownload,
         handleMoveFiles, handleRenameFile: renameOwnedFile, handleDownloadFolder
@@ -596,14 +580,14 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         onRename: handleKeyboardRename,
         onShowShortcuts: () => setShowShortcuts(true),
         enabled: !previewFile && !playingFile && !pdfFile && !archiveViewFile
-            && !showMoveModal && !showSettings && !showShortcuts && !showHelp && !supporterOfferTrigger && workspaceKeys === null
+            && !showMoveModal && !showSettings && !showShortcuts && !showHelp && workspaceKeys === null
             && !showRemoteUpload && !shareFile && !bulkShareLinks
             && settings.driveTourSeen && !showFirstFileGuide
     });
 
     const handlePreview = (file: TelegramFile, orderedFiles?: TelegramFile[], localPath?: string) => {
         setLocalPreview(localPath ? { key: previewFileKey(file), path: localPath } : null);
-        if (localPath && !isMediaFile(file.name) && !isPdfFile(file.name) && !isImageFile(file.name)) {
+        if (localPath && !isMediaFile(file.name, file.mime_type) && !isPdfFile(file.name) && !isImageFile(file.name)) {
             setPlayingFile(null); setPreviewFile(null); setPdfFile(null); setArchiveViewFile(null);
             void invoke('cmd_open_file_externally', { path: localPath }).catch(() => toast.error(t('workspace.preview_failed')));
             return;
@@ -632,7 +616,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         setPreviewContextFiles(contextFiles);
         setPreviewContextIndex(contextIndex);
 
-        const isMedia = isMediaFile(file.name);
+        const isMedia = isMediaFile(file.name, file.mime_type);
         const isPdf = isPdfFile(file.name);
         const isArchive = isArchiveFile(file.name);
 
@@ -769,7 +753,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         const nextFile = next.file;
         setPreviewContextIndex(next.index);
 
-        const isMedia = isMediaFile(nextFile.name);
+        const isMedia = isMediaFile(nextFile.name, nextFile.mime_type);
         const isPdf = isPdfFile(nextFile.name);
         const isArchive = isArchiveFile(nextFile.name);
 
@@ -1086,6 +1070,8 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                     onDownloadFolder={handleDownloadFolder}
                     onClearSelection={clearSelection}
                     onUploadClick={handleManualUpload}
+                    onSync={handleManualSync}
+                    isSyncing={isSyncing}
                     viewMode={viewMode}
                     setViewMode={setViewMode}
                     cardScale={cardScale}
@@ -1266,24 +1252,6 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             )}
 
             {showHelp && <LazyFeatureBoundary><LazyHelpCenterDialog onClose={() => setShowHelp(false)} onResumeGuide={resumeFirstFileGuide} /></LazyFeatureBoundary>}
-
-            {supporterOfferTrigger && (
-                <LazyFeatureBoundary><SupporterOfferDialog
-                    trigger={supporterOfferTrigger}
-                    onClose={() => setSupporterOfferTrigger(null)}
-                    onOpenSupporter={() => { setSupporterOfferTrigger(null); setSettingsInitialTab('license'); setFocusSupporter(true); setShowSettings(true); }}
-                /></LazyFeatureBoundary>
-            )}
-
-            <DesktopAdBanner
-                suppressed={
-                    uploadQueue.some(item => ['pending', 'uploading', 'downloading', 'encrypting', 'verifying'].includes(item.status))
-                    || downloadQueue.some(item => ['pending', 'cooldown', 'downloading', 'decrypting', 'verifying'].includes(item.status))
-                    || Boolean(previewFile || playingFile || pdfFile || archiveViewFile || showSettings || showMoveModal || shareFile || showRemoteUpload || showHelp || supporterOfferTrigger || !settings.driveTourSeen)
-                }
-                onSupport={() => { setSettingsInitialTab('license'); setFocusSupporter(true); setShowSettings(true); }}
-                onManualDismiss={() => showSupporterOffer('ad_dismissed')}
-            />
 
             {shareFile && shareOwnerId && (
                 <LazyFeatureBoundary>

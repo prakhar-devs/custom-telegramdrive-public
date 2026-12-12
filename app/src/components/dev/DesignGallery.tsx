@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../context/ThemeContext';
 import { getLanguageInfo, type SupportedLanguage } from '../../i18n/languages';
 import { ensureLanguageResource } from '../../i18n';
-import { DesktopAdBanner } from '../desktop/dashboard/DesktopAdBanner';
 import { SupporterOfferDialog } from '../shared/SupporterOfferDialog';
 import {
   Badge,
@@ -54,7 +53,7 @@ export default function DesignGallery() {
     return (
       <main className="h-screen overflow-hidden bg-app-canvas p-8 text-app-text">
         <h1 className="text-xl font-semibold">Sponsor placement preview</h1>
-        <DesktopAdBanner previewContent="A quick message from our sponsor" />
+        {/* <DesktopAdBanner previewContent="A quick message from our sponsor" /> */}
       </main>
     );
   }
