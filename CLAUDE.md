@@ -1,0 +1,78 @@
+# CLAUDE.md — Local Fork Changes & Agent Notes
+
+Short reference for agents working in this fork. Always follow `AGENTS.md` (E2E-only tests, Android binaries-only publication).
+
+## Branching & Maintenance
+
+- **Custom branch:** `custom-changes` (created from `main`, **local-only — never push `custom-changes` to `origin` / GitHub**).
+- **Updating from upstream:** Pull `main` (`git checkout main && git pull origin main`), then switch to `custom-changes` and rebase (`git checkout custom-changes && git rebase main`) so upstream features come in while these custom changes stay intact.
+
+## Summary of Changes Made
+
+1. **Removed Ads, Sponsor Gateways & Supporter Offer Prompts (UI):**
+   - Unmounted `AdGateway` (post-login sponsor gate + `ad_click_thanks` toast), `DesktopAdBanner`, `AdsterraBanner`, `SupporterOfferDialog` popups, and the login Donate button/modal.
+   - Kept the underlying `$5` supporter settings/recovery UI (`SupporterSettingsSection`, `MobileSupporterCard`, `SupporterContext`) and Rust/Worker code intact so existing entitlements remain compatible.
+   - Note: `app/tests/e2e/sponsor-placement.spec.ts`, `supporter-lifetime.spec.ts`, and `tests/visual/supporter-presentation.spec.ts` still target the removed ad/prompt UI.
+
+2. **Faster 2K/4K Channel Video Streaming:**
+   - Increased streaming chunk size from `64 KB` to `512 KB` (`524_288`, matching `CDN_ALIGNMENT`) with `4x` parallel read-ahead (`FuturesOrdered`, `PREFETCH_CONCURRENCY = 4`) in `telegram_media_chunks`.
+   - Increased transcode download & `moov` probe chunk size from `64 KB` to `512 KB`.
+
+3. **Fixed Audio Playing After Closing Video/Audio Player:**
+   - Added `stopMediaElement(el)` (`pause()`, `removeAttribute('src')`, `srcObject = null`, `load()`, revoke `blob:` URLs) and wired it into `useDesktopPlayback` cleanup, `AdaptiveMediaPlayer` unmount, and `useAdaptiveStreaming` cleanup.
+
+4. **iOS / Apple-Style Transitions & Animations:**
+   - Switched `MotionContext` transitions to critically-damped springs (`type: 'spring', bounce: 0`).
+   - Updated `App.css` with Apple's curve (`cubic-bezier(0.32, 0.72, 0, 1)`), `:active` press scale (`0.97`), `prefers-reduced-transparency: reduce` fallbacks, symmetric `SettingsModal` enter/exit, and CSS animations for `.quiet-raised`, `.quiet-menu`, `.viewer-overlay`/`.viewer-panel`, and Tailwind-style `.animate-in` classes (which were previously no-ops).
+
+5. **Disabled GitHub / Remote Auto-Updater:**
+   - Removed `plugins.updater` endpoints/pubkey and set `createUpdaterArtifacts: false` in `tauri.conf.json`.
+   - Removed `tauri_plugin_updater` registration and `"updater:default"` capability; stubbed `useUpdateCheck` as a no-op (`available: false`).
+
+6. **Default Video Uploads to Telegram Media & Extensionless Video Previews:**
+   - Changed `DEFAULT_SETTINGS.videoUploadMode` from `'file'` to `'media'` in `defaultSettings.ts` so `.mp4`/`.m4v`/`.mov` uploads include `Attribute::Video` + thumbnail for Telegram preview.
+   - Updated `DesktopDashboard.tsx`, `FileCard.tsx`, `fileActionDescriptors.ts`, and `MediaPlayer.tsx` to also detect videos/images by `file.mime_type` (fixing thumbnail & playback previews for videos uploaded from iPhone/Telegram without extensions).
+   - Added automatic `1080p` HLS transcode fallback in `AdaptiveMediaPlayer.tsx` when native/original 4K playback errors and FFmpeg is available.
+   - Set `mime_type: "video/mp4"` in `desktop_video_upload::media` so `.mov`/`.m4v`/`.mp4` media uploads render as inline playable videos in Telegram chat.
+
+7. **Instant Manual Sync Button in TopBar:**
+   - Added a Sync/Refresh `<IconButton>` next to Upload in `TopBar.tsx`, wired to `handleManualSync` in `DesktopDashboard.tsx` (which now invalidates the active folder in parallel with `handleSyncFolders()` for instant refresh).
+
+8. **YouTube-Style Buffered Progress Bar & Start-from-Beginning Playback:**
+   - Tracked `media.buffered` ranges (`bufferedRanges`) on `progress` / `seeked` / `timeupdate` in `useDesktopPlayback.ts`, and always start playback at `0:00` on open (`applyResume` resets `currentTime = 0`).
+   - Rendered a clickable seek & grey buffer-progress bar in `PlaybackControls.tsx` showing loaded ranges ahead of the current position.
+   - Kept `QualitySelector` visible in `AdaptiveMediaPlayer.tsx` whenever FFmpeg transcoding is available (`!useFallback || transcodeCapabilities?.available`).
+
+9. **Fast-Scroll Thumbnail Prioritization:**
+   - Added `AbortController` cancel-on-unmount in `FileCard.tsx` (0ms delay on channel switch) and a `12`-slot LIFO queue in `imagePreviewCache.ts` (`loadThumbnail`) so visible thumbnails load immediately without waiting behind scrolled-past items.
+
+## Modified & Added Files
+
+- `app/src/App.tsx` — Removed `AdGateway` / `sponsor-check` / `ad_click_thanks` flow.
+- `app/src/components/shared/AuthWizard.tsx` — Removed unused `Heart` import (login Donate UI removed).
+- `app/src/components/desktop/DesktopDashboard.tsx` — Removed `DesktopAdBanner` and `SupporterOfferDialog` mounts.
+- `app/src/components/mobile/MobileDashboard.tsx` — Removed `AdsterraBanner` and `SupporterOfferDialog` mounts.
+- `app/src/components/dev/DesignGallery.tsx` — Removed unused `DesktopAdBanner` import.
+- `app/src-tauri/src/server.rs` — `telegram_media_chunks`: `524_288` chunk size + `4x` parallel `FuturesOrdered` prefetch.
+- `app/src-tauri/src/transcode.rs` — `chunk_size(524_288)` for transcode download & `moov` probe.
+- `app/src/utils/media.ts` *(new)* & `app/src/utils.ts` — Added & exported `stopMediaElement`.
+- `app/src/hooks/useDesktopPlayback.ts` — Calls `stopMediaElement(media)` on cleanup.
+- `app/src/components/desktop/dashboard/AdaptiveMediaPlayer.tsx` — Calls `stopMediaElement` on `hlsVideoRef`/`mseVideoRef` unmount.
+- `app/src/hooks/useAdaptiveStreaming.ts` — Uses `stopMediaElement(videoRef.current)` on cleanup.
+- `app/src/context/MotionContext.tsx` — Spring-based `transition()` helper.
+- `app/src/components/desktop/dashboard/SettingsModal.tsx` — Symmetric scale/y spring enter & exit.
+- `app/src/App.css` — iOS easing, press feedback, dialog/menu/viewer animations, `.animate-in` utilities, reduced-transparency rules.
+- `app/src-tauri/tauri.conf.json`, `app/src-tauri/src/lib.rs`, `app/src-tauri/capabilities/default.json`, `app/src/hooks/useUpdateCheck.ts` — Auto-updater disabled.
+- `app/src/config/defaultSettings.ts` — Default `videoUploadMode` changed to `'media'`.
+- `app/src-tauri/src/desktop_video_upload.rs` — Send `mime_type: "video/mp4"` for Media video uploads.
+- `app/src/components/desktop/DesktopDashboard.tsx`, `TopBar.tsx` — Added TopBar Sync button & parallel active-folder invalidation.
+- `app/src/hooks/useDesktopPlayback.ts`, `app/src/components/desktop/playback/PlaybackControls.tsx` — Added YouTube-style grey buffered-range & seek progress bar.
+- `app/src/components/desktop/dashboard/FileCard.tsx`, `fileActionDescriptors.ts`, `MediaPlayer.tsx` — MIME/type-based thumbnail & video playback detection.
+- `app/src/services/imagePreviewCache.ts`, `app/src/components/desktop/dashboard/FileCard.tsx` — 12-slot LIFO thumbnail queue + cancel-on-unmount.
+
+## Guardrails for New Agents
+
+- **Verify after every frontend edit:** `cd app && npm run build && npm run bundle:check`
+  - **Tight budgets:** `MediaPlayer.tsx` chunk is at `249925 / 250000` bytes and `total CSS` is at `139940 / 140000` bytes—keep additions minimal.
+- **Verify after every Rust edit:** `cd app/src-tauri && cargo check`
+- **Build macOS DMG:** `cd app && npm run tauri build -- --bundles dmg` (stop `tauri dev` first).
