@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TelegramFile } from '../types';
 import { getCurrentAccountId } from '../services/currentAccount';
+import { stopMediaElement } from '../utils';
 import {
     fromPlaybackFile, mutatePlayback, playbackId, readPlayback, toPlaybackFile,
     playbackSleepDeadline, setPlaybackSleepDeadline, PLAYBACK_SLEEP_CHANGED,
@@ -16,12 +17,13 @@ interface PlaybackView {
     completed: boolean;
     volume: number;
     speed: number;
+    bufferedRanges: Array<{ startPct: number; endPct: number }>;
     bookmarks: PlaybackBookmark[];
     queue: PlaybackFile[];
 }
 const initial: PlaybackView = {
     ownerId: null, loading: true, error: null, positionMs: 0, durationMs: 0,
-    completed: false, volume: 1, speed: 1, bookmarks: [], queue: [],
+    completed: false, volume: 1, speed: 1, bufferedRanges: [], bookmarks: [], queue: [],
 };
 type Controls = {
     restart: () => Promise<void>;
@@ -34,6 +36,18 @@ type Controls = {
 
 function milliseconds(seconds: number): number {
     return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 1000) : 0;
+}
+
+function readBufferedRanges(media: HTMLMediaElement): Array<{ startPct: number; endPct: number }> {
+    const duration = media.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return [];
+    const ranges: Array<{ startPct: number; endPct: number }> = [];
+    for (let i = 0; i < media.buffered.length; i++) {
+        const startPct = Math.max(0, Math.min(100, (media.buffered.start(i) / duration) * 100));
+        const endPct = Math.max(startPct, Math.min(100, (media.buffered.end(i) / duration) * 100));
+        ranges.push({ startPct, endPct });
+    }
+    return ranges;
 }
 
 export function useDesktopPlayback(
@@ -92,7 +106,8 @@ export function useDesktopPlayback(
             setState(previous => ({ ...previous, ownerId: owner, loading: !ready,
                 positionMs: milliseconds(media.currentTime), durationMs: milliseconds(media.duration),
                 completed: history?.completed ?? false, volume: media.muted ? 0 : media.volume,
-                speed: media.playbackRate, bookmarks: history?.bookmarks ?? [], queue,
+                speed: media.playbackRate, bufferedRanges: readBufferedRanges(media),
+                bookmarks: history?.bookmarks ?? [], queue,
             }));
         };
         const accept = (snapshot: PlaybackSnapshot) => {
@@ -122,8 +137,7 @@ export function useDesktopPlayback(
             if (!ready || restored) return;
             const duration = milliseconds(media.duration);
             if (media.readyState === 0 && duration === 0) return;
-            const position = history?.completed || explicitRestart ? 0 : (history?.positionMs ?? 0);
-            try { media.currentTime = (duration > 0 ? Math.min(position, Math.max(0, duration - 50)) : position) / 1000; }
+            try { media.currentTime = 0; }
             catch { return; }
             restored = true;
             publish();
@@ -178,6 +192,8 @@ export function useDesktopPlayback(
         media.addEventListener('loadedmetadata', onMetadata);
         media.addEventListener('durationchange', onMetadata);
         media.addEventListener('timeupdate', onTime);
+        media.addEventListener('progress', publish);
+        media.addEventListener('seeked', publish);
         media.addEventListener('pause', save);
         media.addEventListener('play', onPlay);
         media.addEventListener('ended', onEnded);
@@ -216,12 +232,15 @@ export function useDesktopPlayback(
             media.removeEventListener('loadedmetadata', onMetadata);
             media.removeEventListener('durationchange', onMetadata);
             media.removeEventListener('timeupdate', onTime);
+            media.removeEventListener('progress', publish);
+            media.removeEventListener('seeked', publish);
             media.removeEventListener('pause', save);
             media.removeEventListener('play', onPlay);
             media.removeEventListener('ended', onEnded);
             media.removeEventListener('volumechange', onPreference);
             media.removeEventListener('ratechange', onPreference);
             document.removeEventListener('visibilitychange', onVisibility);
+            stopMediaElement(media);
         };
     }, [media, identity, expectedOwner, restartRequested, sourceFolder]);
 

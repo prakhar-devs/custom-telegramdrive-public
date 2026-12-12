@@ -15,6 +15,7 @@ import { buildAuthenticatedHlsUrl } from '../../../services/hlsPlayback';
 import { shouldHandleMediaShortcut } from '../../../services/mediaKeyboard';
 import type { DesktopPlayback } from '../../../hooks/useDesktopPlayback';
 import { PlaybackControls } from '../playback/PlaybackControls';
+import { stopMediaElement } from '../../../utils';
 import i18n from '../../../i18n';
 
 const QualitySelector = lazy(() => import('../../shared/QualitySelector').then(module => ({
@@ -59,6 +60,8 @@ export function AdaptiveMediaPlayer({
     const [playbackConfirmed, setPlaybackConfirmed] = useState(false);
     const playbackConfirmedRef = useRef(false);
     const [originalPlaybackError, setOriginalPlaybackError] = useState<string | null>(null);
+    const autoTranscodeRef = useRef(false);
+    const startTranscodeRef = useRef<((quality: StreamingQuality) => void) | null>(null);
     // Generation counter bumped on source change so stale async IIFEs
     // from a previous file don't set state on the current file.
     const remuxGenerationRef = useRef(0);
@@ -113,20 +116,20 @@ export function AdaptiveMediaPlayer({
                 );
 
                 if (gen !== remuxGenerationRef.current) {
-                    logRef.current?.('fMP4 remux: source changed, discarding stale result');
+                    logRef.current?.('fMP4 stale');
                     fmp4RemuxingRef.current = false;
                     return;
                 }
 
                 if (remuxPreparation.status === 'ready') {
                     if (playbackConfirmedRef.current) {
-                        logRef.current?.('fMP4 cached while original playback is active; keeping current source');
+                        logRef.current?.('fMP4 cached; keeping current source');
                         setFmp4Remuxing(false);
                         fmp4RemuxingRef.current = false;
                         return;
                     }
                     const fullUrl = `${streamBaseRef.current}${remuxPreparation.url}?token=${streamTokenRef.current}`;
-                    logRef.current?.('fMP4 already cached, switching to:', fullUrl);
+                    logRef.current?.('fMP4 cached:', fullUrl);
                     abortMseRef.current?.();
                     setFmp4StreamUrl(fullUrl);
                     setFmp4Remuxing(false);
@@ -135,7 +138,7 @@ export function AdaptiveMediaPlayer({
                     return;
                 }
 
-                logRef.current?.('fMP4 remux started in background, polling status...');
+                logRef.current?.('fMP4 remux polling...');
                 const fileKey = remuxPreparation.output_file_key;
                 const fmp4Url = remuxPreparation.url;
 
@@ -143,7 +146,7 @@ export function AdaptiveMediaPlayer({
                     for (let i = 0; i < 600; i++) { // max 10 minutes
                         await new Promise(r => setTimeout(r, 1000));
                         if (gen !== remuxGenerationRef.current) {
-                            logRef.current?.('fMP4 poll: source changed, stopping');
+                            logRef.current?.('fMP4 poll stopped');
                             fmp4RemuxingRef.current = false;
                             return;
                         }
@@ -155,7 +158,7 @@ export function AdaptiveMediaPlayer({
 
                         if (status.status === 'ready') {
                             if (playbackConfirmedRef.current) {
-                                logRef.current?.('fMP4 remux completed during playback; keeping current source');
+                                logRef.current?.('fMP4 ready; keeping current source');
                                 setFmp4Remuxing(false);
                                 fmp4RemuxingRef.current = false;
                                 return;
@@ -267,6 +270,11 @@ export function AdaptiveMediaPlayer({
     const handleOriginalPlaybackError = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
         playbackConfirmedRef.current = false;
         setPlaybackConfirmed(false);
+        if (transcodeCapsRef.current?.available && !autoTranscodeRef.current && startTranscodeRef.current) {
+            autoTranscodeRef.current = true;
+            startTranscodeRef.current('1080p');
+            return;
+        }
         setOriginalPlaybackError(event.currentTarget.error?.message || i18n.t('transfer_copy.unknown_error'));
     }, []);
 
@@ -442,6 +450,7 @@ export function AdaptiveMediaPlayer({
         playbackConfirmedRef.current = false;
         setPlaybackConfirmed(false);
         setOriginalPlaybackError(null);
+        autoTranscodeRef.current = false;
         setClearingCache(false);
         remuxGenerationRef.current += 1;
         return () => { remuxGenerationRef.current += 1; };
@@ -875,6 +884,7 @@ export function AdaptiveMediaPlayer({
         log('cancelTranscode — restarting MSE pipeline');
         setRestartNonce(n => n + 1);
     }, [setQuality, log]);
+    startTranscodeRef.current = startTranscode;
 
     // ── Retry failed transcode ───────────────────────────────────────
     const retryTranscode = useCallback(() => {
@@ -888,12 +898,14 @@ export function AdaptiveMediaPlayer({
                 hlsRef.current.destroy();
                 hlsRef.current = null;
             }
+            stopMediaElement(hlsVideoRef.current);
+            stopMediaElement(mseVideoRef.current);
             if (pollTimerRef.current) {
                 clearInterval(pollTimerRef.current);
                 pollTimerRef.current = null;
             }
         };
-    }, []);
+    }, [mseVideoRef]);
 
     useModalFocus(containerRef, () => isFullscreenRef.current ? toggleFullscreen() : onClose());
 
@@ -938,7 +950,7 @@ export function AdaptiveMediaPlayer({
 
     // Suspend only the controls. Switching layouts or opening diagnostics
     // must not suspend the playing media element.
-    const qualitySelector = !useFallback && displayPhase !== 'error' && displayPhase !== 'failed' && (
+    const qualitySelector = (!useFallback || transcodeCapabilities?.available) && displayPhase !== 'error' && displayPhase !== 'failed' && (
         <LazyFeatureBoundary nonModal>
             <QualitySelector
                 currentQuality={effectiveQuality}

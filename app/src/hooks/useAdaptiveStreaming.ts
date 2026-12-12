@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { useStreamingSettings } from './useStreamingSettings';
 import { getCachedMoov, setCachedMoov, extractCacheKey } from './moovCache';
+import { stopMediaElement } from '../utils';
 
 function debugAdaptiveStreaming(...args: unknown[]): void {
     if (import.meta.env.DEV) console.debug(...args);
@@ -87,7 +88,7 @@ function warmProgressiveMoovCache(streamUrl: string, fileSize: number): void {
     const warmBytes = Math.min(PROGRESSIVE_CACHE_WARM_BYTES, fileSize);
     const tailStart = Math.max(0, fileSize - warmBytes);
 
-    debugAdaptiveStreaming('[AdaptiveStreaming] 🔥 warmProgressiveMoovCache: pre-fetching last', warmBytes, 'bytes from offset', tailStart);
+    debugAdaptiveStreaming('[AS] warmMoov', warmBytes, tailStart);
 
     fetch(streamUrl, {
         headers: { Range: `bytes=${tailStart}-` },
@@ -95,7 +96,7 @@ function warmProgressiveMoovCache(streamUrl: string, fileSize: number): void {
         // native video element asks for the same tail range.
         cache: 'default',
     }).then(() => {
-        debugAdaptiveStreaming('[AdaptiveStreaming] 🔥 warmProgressiveMoovCache: cache warmed successfully');
+        debugAdaptiveStreaming('[AS] warmMoov ok');
     }).catch(() => {
         // Native playback can still perform its own range request.
     });
@@ -369,7 +370,7 @@ export function useAdaptiveStreaming(
     const startDownload = useCallback((fromOffset: number) => {
         if (!streamUrl || !mp4boxRef.current) return;
 
-        debugAdaptiveStreaming('[AdaptiveStreaming] ⬇️ startDownload from offset=', fromOffset);
+        debugAdaptiveStreaming('[AS] startDownload', fromOffset);
         abortFetch();
         const mp4boxfile = mp4boxRef.current;
         const abortController = new AbortController();
@@ -398,7 +399,7 @@ export function useAdaptiveStreaming(
 
                 if (!response.body) throw new Error('No response body');
 
-                debugAdaptiveStreaming('[AdaptiveStreaming] ⬇️ download started, reading stream...');
+                debugAdaptiveStreaming('[AS] stream started');
                 const reader = response.body.getReader();
                 const downloadStartTime = performance.now();
                 totalFetchedRef.current = 0;
@@ -406,7 +407,7 @@ export function useAdaptiveStreaming(
 
                 while (true) {
                     const { done, value } = await reader.read();
-                    if (done) { debugAdaptiveStreaming('[AdaptiveStreaming] ⬇️ stream complete'); break; }
+                    if (done) { debugAdaptiveStreaming('[AS] stream done'); break; }
                     if (abortController.signal.aborted) break;
 
                     const chunkBuffer = value.buffer.slice(
@@ -467,7 +468,7 @@ export function useAdaptiveStreaming(
                     // Flush mp4box to emit any remaining partial segment,
                     // critical for short videos where the last segment may be incomplete.
                     try { mp4boxfile.flush(); } catch { /* best-effort */ }
-                    debugAdaptiveStreaming('[AdaptiveStreaming] ⬇️ download complete, mp4box flushed');
+                    debugAdaptiveStreaming('[AS] flushed');
                     // Do NOT set phase to 'ended' — download completion ≠ playback completion.
                     // The <video> element's 'ended' event or MediaSource 'sourceended' handles that.
                     setState(s => ({ ...s, loadProgress: 100 }));
@@ -484,13 +485,13 @@ export function useAdaptiveStreaming(
 
     // ── Quick moov discovery: fetch first 128KB to trigger onReady fast ──
     const discoverMoov = useCallback(async (mp4boxfile: ISOFile, signal: AbortSignal) => {
-        debugAdaptiveStreaming('[AdaptiveStreaming] 🔍 discoverMoov: fetching first 128KB...');
+        debugAdaptiveStreaming('[AS] discoverMoov');
         try {
             const resp = await fetch(streamUrl, {
                 headers: { Range: `bytes=0-${MOOV_DISCOVERY_BYTES - 1}` },
                 signal,
             });
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🔍 discoverMoov: response status=', resp.status, 'ok=', resp.ok);
+            debugAdaptiveStreaming('[AS] moov status', resp.status);
             if (!resp.ok || !resp.body || signal.aborted) return;
 
             // Extract file size from Content-Range header
@@ -509,10 +510,10 @@ export function useAdaptiveStreaming(
             const data = await resp.arrayBuffer();
             if (signal.aborted || onReadyCalledRef.current) return;
 
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🔍 discoverMoov: got', data.byteLength, 'bytes, feeding to mp4box...');
+            debugAdaptiveStreaming('[AS] moov bytes', data.byteLength);
             const mp4boxBuffer = MP4BoxBuffer.fromArrayBuffer(data, 0);
             const nextOffset = mp4boxfile.appendBuffer(mp4boxBuffer);
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🔍 discoverMoov: mp4box nextOffset=', nextOffset);
+            debugAdaptiveStreaming('[AS] moov next', nextOffset);
             moovEndOffsetRef.current = nextOffset > 0 ? nextOffset : MOOV_DISCOVERY_BYTES;
             // Save original bytes for the fresh playback file
             discoveryPrefixRef.current = data.slice(0);
@@ -526,9 +527,9 @@ export function useAdaptiveStreaming(
 
     // ── Retry moov discovery: extend to 512KB when first 128KB fails ──
     const discoverMoovRetry = useCallback(async (mp4boxfile: ISOFile, signal: AbortSignal) => {
-        debugAdaptiveStreaming('[AdaptiveStreaming] 🔄 discoverMoovRetry: extending range from 128KB to 512KB...');
+        debugAdaptiveStreaming('[AS] moovRetry');
         if (fileSizeRef.current > 0 && fileSizeRef.current <= MOOV_DISCOVERY_BYTES) {
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🔄 discoverMoovRetry: file too small for retry, skipping');
+            debugAdaptiveStreaming('[AS] moovRetry skip');
             return;
         }
         try {
@@ -536,13 +537,13 @@ export function useAdaptiveStreaming(
                 headers: { Range: `bytes=${MOOV_DISCOVERY_BYTES}-${MOOV_RETRY_BYTES - 1}` },
                 signal,
             });
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🔄 discoverMoovRetry: response status=', resp.status, 'ok=', resp.ok);
+            debugAdaptiveStreaming('[AS] moovRetry status', resp.status);
             if (!resp.ok || signal.aborted || onReadyCalledRef.current) return;
 
             const data = await resp.arrayBuffer();
             if (signal.aborted || onReadyCalledRef.current) return;
 
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🔄 discoverMoovRetry: got', data.byteLength, 'gap bytes, feeding to mp4box at offset', MOOV_DISCOVERY_BYTES);
+            debugAdaptiveStreaming('[AS] moovRetry bytes', data.byteLength);
             const mp4boxBuffer = MP4BoxBuffer.fromArrayBuffer(data, MOOV_DISCOVERY_BYTES);
             mp4boxfile.appendBuffer(mp4boxBuffer);
 
@@ -564,19 +565,19 @@ export function useAdaptiveStreaming(
 
     // ── Tail moov discovery: fetch last 512KB to find moov-at-end ───
     const discoverMoovTail = useCallback(async (mp4boxfile: ISOFile, signal: AbortSignal) => {
-        debugAdaptiveStreaming('[AdaptiveStreaming] 🦊 discoverMoovTail: fileSize=', fileSizeRef.current);
+        debugAdaptiveStreaming('[AS] moovTail', fileSizeRef.current);
         if (fileSizeRef.current <= MOOV_DISCOVERY_BYTES + MOOV_TAIL_BYTES) {
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🦊 discoverMoovTail: file too small, skipping');
+            debugAdaptiveStreaming('[AS] moovTail skip');
             return;
         }
         try {
             const tailStart = Math.max(0, fileSizeRef.current - MOOV_TAIL_BYTES);
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🦊 discoverMoovTail: fetching bytes', tailStart, '- end');
+            debugAdaptiveStreaming('[AS] moovTail fetch', tailStart);
             const resp = await fetch(streamUrl, {
                 headers: { Range: `bytes=${tailStart}-` },
                 signal,
             });
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🦊 discoverMoovTail: response status=', resp.status, 'ok=', resp.ok);
+            debugAdaptiveStreaming('[AS] tail status', resp.status);
             if (!resp.ok || !resp.body || signal.aborted || onReadyCalledRef.current) return;
 
             const data = await resp.arrayBuffer();
@@ -588,7 +589,7 @@ export function useAdaptiveStreaming(
                 return;
             }
 
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🦊 discoverMoovTail: feeding isolated moov at offset', moovAtom.moovOffset, 'size', moovAtom.moovData.byteLength);
+            debugAdaptiveStreaming('[AS] tail feed', moovAtom.moovOffset, moovAtom.moovData.byteLength);
             // Store discovery state before appendBuffer because MP4Box may invoke
             // onReady synchronously from inside appendBuffer.
             discoverySuffixRef.current = moovAtom.moovData.slice(0);
@@ -605,7 +606,7 @@ export function useAdaptiveStreaming(
     // ── Initialize segments callback ─────────────────────────────────
     const initSegments = useCallback((mp4boxfile: ISOFile) => {
         const tracks = tracksRef.current;
-        debugAdaptiveStreaming('[AdaptiveStreaming] 📐 initSegments starting for tracks:', tracks.map(t => t.id));
+        debugAdaptiveStreaming('[AS] initSeg', tracks.length);
 
         // ── Register onSegment BEFORE initializeSegmentation ──────────
         // mp4box docs require onSegment to be set before segmentation starts.
@@ -617,7 +618,7 @@ export function useAdaptiveStreaming(
                 return;
             }
 
-            debugAdaptiveStreaming('[AdaptiveStreaming] 📐 onSegment: track=', id, 'sample=', sampleNum, 'bytes=', buffer.byteLength);
+            debugAdaptiveStreaming('[AS] seg', id, sampleNum, buffer.byteLength);
             
             if (!appendQueuesRef.current[id]) {
                 appendQueuesRef.current[id] = [];
@@ -656,8 +657,8 @@ export function useAdaptiveStreaming(
             }
             mp4boxfile.isFragmentationInitialized = false;
 
-            debugAdaptiveStreaming('[AdaptiveStreaming] 📐 initSegments: generating isolated options for track id=', track.id);
-            mp4boxfile.setSegmentOptions(track.id, sb, {
+            debugAdaptiveStreaming('[AS] trackOpt', track.id);
+            mp4boxfile.setSegmentOptions(track.id, sb as unknown as object, {
                 nbSamples: 30,
                 rapAlignement: true,
             });
@@ -730,7 +731,7 @@ export function useAdaptiveStreaming(
 
     // ── Build MSE pipeline (shared by onReady and cache-hit paths) ───
     const buildMsePipeline = useCallback((mp4boxfile: ISOFile, tracks: VideoTrackInfo[]) => {
-        debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ buildMsePipeline: creating MediaSource, videoRef.current=', !!videoRef.current);
+        debugAdaptiveStreaming('[AS] mse', !!videoRef.current);
         const ms = new MediaSource();
         mediaSourceRef.current = ms;
 
@@ -744,13 +745,13 @@ export function useAdaptiveStreaming(
         }, 15000);
 
         ms.addEventListener('sourceopen', () => {
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ sourceopen fired!');
+            debugAdaptiveStreaming('[AS] sourceopen');
             if (mediaSourceOpenTimerRef.current) {
                 clearTimeout(mediaSourceOpenTimerRef.current);
                 mediaSourceOpenTimerRef.current = null;
             }
             const videoTrack = tracks.find(t => t.type === 'video');
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ videoTrack:', videoTrack ? `id=${videoTrack.id} codec=${videoTrack.codec}` : 'NOT FOUND');
+            debugAdaptiveStreaming('[AS] track', videoTrack?.id);
             if (!videoTrack?.codec) {
                 console.error('[AdaptiveStreaming] 🏗️ No video codec!');
                 activateNativeFallback('No supported video codec');
@@ -808,13 +809,13 @@ export function useAdaptiveStreaming(
             // Set onReady BEFORE feeding data — mp4box may fire it synchronously
             // during appendBuffer, so the callback must be registered first.
             playbackFile.onReady = () => {
-                debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ fresh file onReady — setting up segmentation');
+                debugAdaptiveStreaming('[AS] fresh onReady');
                 // Patch missing mehd on the *playback* file (the scout file
                 // was patched earlier, but this is a fresh mp4box instance
                 // with its own moov parsed from the discovery bytes).
                 const pbMoov: Mp4BoxInternalFile['moov'] = playbackFile.moov;
                 if (pbMoov?.mvex && !pbMoov.mvex.mehd) {
-                    debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ Patching missing mehd on playback file');
+                    debugAdaptiveStreaming('[AS] patch mehd');
                     pbMoov.mvex.mehd = { fragment_duration: 0 };
                 }
                 initSegments(playbackFile);
@@ -829,7 +830,7 @@ export function useAdaptiveStreaming(
                 // For moov-at-end: resume from byte 0 to fill contiguously.
                 // For moov-in-header: resume from where the prefix ended.
                 const resumeOffset = isMoovInTail ? 0 : (discoveryNextOffsetRef.current || (prefix?.byteLength ?? 0));
-                debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ starting download from offset=', resumeOffset, 'isMoovInTail=', isMoovInTail);
+                debugAdaptiveStreaming('[AS] dl', resumeOffset, isMoovInTail);
                 startDownload(resumeOffset);
             };
 
@@ -841,7 +842,7 @@ export function useAdaptiveStreaming(
                 // on platforms with different WebView fetch behavior (e.g. Windows).
                 const moovAtom = extractMoovAtom(suffix, suffixOffset);
                 if (moovAtom) {
-                    debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ moov-at-end: feeding moov atom at offset', moovAtom.moovOffset, 'size', moovAtom.moovData.byteLength);
+                    debugAdaptiveStreaming('[AS] feed tail moov', moovAtom.moovOffset);
                     playbackFile.appendBuffer(MP4BoxBuffer.fromArrayBuffer(moovAtom.moovData, moovAtom.moovOffset));
                 } else {
                     // Never feed an unaligned tail into MP4Box. Native playback
@@ -853,7 +854,7 @@ export function useAdaptiveStreaming(
                 discoverySuffixRef.current = null;
             } else if (prefix) {
                 // ── Moov-in-header: feed contiguous prefix bytes ──────
-                debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ feeding', prefix.byteLength, 'original bytes at offset 0');
+                debugAdaptiveStreaming('[AS] feed prefix', prefix.byteLength);
                 playbackFile.appendBuffer(MP4BoxBuffer.fromArrayBuffer(prefix.slice(0), 0));
             }
 
@@ -874,7 +875,7 @@ export function useAdaptiveStreaming(
                     setState(s => ({ ...s, phase: 'ended' }));
                 }
             });
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🏗️ MediaSource blob URL set on video element');
+            debugAdaptiveStreaming('[AS] mse src set');
         } else {
             console.error('[AdaptiveStreaming] 🏗️ videoRef.current is NULL — cannot set MediaSource src!');
         }
@@ -974,11 +975,11 @@ export function useAdaptiveStreaming(
     // ── Main initialization effect ───────────────────────────────────
     useEffect(() => {
         if (effectiveUseFallback || !streamUrl) {
-            debugAdaptiveStreaming('[AdaptiveStreaming] 🚫 Skipping MSE: useFallback=', effectiveUseFallback, 'streamUrl=', !!streamUrl);
+            debugAdaptiveStreaming('[AS] skipMSE', effectiveUseFallback);
             return;
         }
 
-        debugAdaptiveStreaming('[AdaptiveStreaming] 🚀 Starting initialization for:', fileName);
+        debugAdaptiveStreaming('[AS] init', fileName);
         playerPhaseRef.current = 'loading';
         onReadyCalledRef.current = false;
         moovEndOffsetRef.current = 0;
@@ -1000,14 +1001,14 @@ export function useAdaptiveStreaming(
         };
 
         mp4boxfile.onReady = (info: unknown) => {
-            debugAdaptiveStreaming('[AdaptiveStreaming] 📦 onReady FIRED!');
-            if (onReadyCalledRef.current) { debugAdaptiveStreaming('[AdaptiveStreaming] 📦 onReady already called, ignoring'); return; }
+            debugAdaptiveStreaming('[AS] onReady');
+            if (onReadyCalledRef.current) return;
             onReadyCalledRef.current = true;
             if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
             abortDiscovery();
 
             const movieInfo = info as Mp4MovieInfo;
-            debugAdaptiveStreaming('[AdaptiveStreaming] 📦 movieInfo:', movieInfo ? `tracks=${movieInfo.tracks?.length} duration=${movieInfo.duration}/${movieInfo.timescale}` : 'NULL');
+            debugAdaptiveStreaming('[AS] info', movieInfo?.tracks?.length);
             if (!movieInfo || !Array.isArray(movieInfo.tracks)) {
                 console.error('[AdaptiveStreaming] 📦 Unexpected mp4box response — falling back to native video');
                 activateNativeFallback('Unexpected mp4box response');
@@ -1026,14 +1027,14 @@ export function useAdaptiveStreaming(
                     duration: movieInfo.duration / movieInfo.timescale,
                 });
             }
-            debugAdaptiveStreaming('[AdaptiveStreaming] 📦 parsed', tracks.length, 'tracks:', tracks.map(t => `${t.type}:${t.codec}`).join(', '));
+            debugAdaptiveStreaming('[AS] tracks', tracks.length);
             tracksRef.current = tracks;
             setState(s => ({ ...s, tracks, loadProgress: 100 }));
 
             // Progressive (non-fragmented) MP4: mp4box can't segment these files
             // (initializeSegmentation crashes on missing mvex/mehd). Use native <video>.
             if (!movieInfo.isFragmented) {
-                debugAdaptiveStreaming('[AdaptiveStreaming] 📦 Progressive MP4 detected — warming moov cache, then falling back to native <video>');
+                debugAdaptiveStreaming('[AS] progressive');
                 // Pre-fetch tail to warm the browser's HTTP cache so the native
                 // <video> element finds the moov atom instantly.
                 if (fileSizeRef.current > 0) {
@@ -1057,7 +1058,7 @@ export function useAdaptiveStreaming(
             // segment timestamps (same as DASH/CMAF live streams).
             const moov: Mp4BoxInternalFile['moov'] = mp4boxfile.moov;
             if (moov?.mvex && !moov.mvex.mehd) {
-                debugAdaptiveStreaming('[AdaptiveStreaming] 📦 Patching missing mehd on fragmented MP4');
+                debugAdaptiveStreaming('[AS] patch mehd frag');
                 moov.mvex.mehd = { fragment_duration: 0 };
             }
 
@@ -1104,21 +1105,21 @@ export function useAdaptiveStreaming(
             discoverMoov(mp4boxfile, ctrl.signal);
 
             fallbackTimer = setTimeout(async () => {
-                debugAdaptiveStreaming('[AdaptiveStreaming] ⏰ Fallback timer fired! onReadyCalled=', onReadyCalledRef.current, 'fileSize=', fileSizeRef.current);
+                debugAdaptiveStreaming('[AS] fallbackTimer', onReadyCalledRef.current);
                 if (onReadyCalledRef.current) return;
 
                 // Stage 1: Retry with larger range (512KB) before giving up on the header
                 const retryCtrl = new AbortController();
                 discoveryAbortRef.current = retryCtrl;
                 await discoverMoovRetry(mp4boxfile, retryCtrl.signal);
-                debugAdaptiveStreaming('[AdaptiveStreaming] ⏰ Retry complete, onReadyCalled=', onReadyCalledRef.current);
+                debugAdaptiveStreaming('[AS] retryDone', onReadyCalledRef.current);
                 if (onReadyCalledRef.current) return;
 
                 // Stage 2: Try tail for moov-at-end files
                 const tailCtrl = new AbortController();
                 discoveryAbortRef.current = tailCtrl;
                 await discoverMoovTail(mp4boxfile, tailCtrl.signal);
-                debugAdaptiveStreaming('[AdaptiveStreaming] ⏰ Tail discovery complete, onReadyCalled=', onReadyCalledRef.current);
+                debugAdaptiveStreaming('[AS] tailDone', onReadyCalledRef.current);
                 if (!onReadyCalledRef.current) {
                     // An unrecognized or oversized tail should not be pushed
                     // through MP4Box as media data. Let the browser's native
@@ -1153,14 +1154,7 @@ export function useAdaptiveStreaming(
                 }
                 try { clearSourceBuffer(); } catch { /* ignore */ }
             }
-            if (videoRef.current) {
-                try {
-                    const url = videoRef.current.src;
-                    videoRef.current.src = "";
-                    videoRef.current.load();
-                    if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
-                } catch { /* ignore */ }
-            }
+            stopMediaElement(videoRef.current);
             mp4boxRef.current = null;
             mediaSourceRef.current = null;
             sourceBuffersRef.current = {};
