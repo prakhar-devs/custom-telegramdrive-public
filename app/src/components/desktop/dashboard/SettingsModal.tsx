@@ -152,10 +152,10 @@ function OwnedSettingsModal({ ownerId, isOpen, onClose, initialTab = 'general', 
                         aria-modal="true"
                         aria-labelledby="settings-dialog-title"
                         tabIndex={-1}
-                        initial={{ opacity: reducedMotion ? 1 : 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={transition(160)}
+                        initial={reducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.97, y: 8 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+                        transition={transition(260)}
                         data-ui-motion="settings-dialog"
                         className="quiet-raised settings-modal flex h-[min(760px,calc(100dvh-1.5rem))] w-[min(920px,calc(100vw-1.5rem))] flex-col overflow-hidden sm:h-[min(760px,calc(100dvh-3rem))] sm:w-[min(920px,calc(100vw-3rem))]"
                         onClick={e => e.stopPropagation()}

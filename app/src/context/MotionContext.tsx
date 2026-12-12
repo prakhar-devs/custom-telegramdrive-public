@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import { MotionConfig, type Transition } from 'framer-motion';
 import { useSettings } from './SettingsContext';
 
-const ease = [0.2, 0.8, 0.2, 1] as const;
 interface MotionPolicy {
   reducedMotion: boolean;
   performanceMode: boolean;
@@ -51,7 +50,11 @@ export function MotionPolicyProvider({ children }: { children: ReactNode }) {
   const policy = useMemo<MotionPolicy>(() => ({
     reducedMotion,
     performanceMode: settings.performanceMode,
-    transition: (milliseconds = 160) => ({ duration: reducedMotion ? 0 : milliseconds / 1000, ease }),
+    transition: (milliseconds = 300) => (
+      reducedMotion
+        ? { duration: 0 }
+        : { type: 'spring', bounce: 0, duration: Math.max(0.18, milliseconds / 1000) }
+    ),
   }), [reducedMotion, settings.performanceMode]);
 
   return (

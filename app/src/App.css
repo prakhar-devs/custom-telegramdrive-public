@@ -118,10 +118,10 @@
   --radius-overlay: 1rem;
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 18px rgba(0, 0, 0, 0.07);
   --shadow-floating: 0 14px 42px rgba(0, 0, 0, 0.22);
-  --motion-fast: 120ms;
-  --motion-standard: 160ms;
-  --motion-slow: 220ms;
-  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-fast: 140ms;
+  --motion-standard: 220ms;
+  --motion-slow: 320ms;
+  --ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 body,
@@ -178,6 +178,10 @@ textarea:disabled {
   border: 1px solid var(--color-app-border);
   border-radius: var(--radius-overlay);
   box-shadow: var(--shadow-raised);
+}
+
+.quiet-raised:not(.settings-modal) {
+  animation: ui-enter-dialog var(--motion-standard) var(--ease-standard) both;
 }
 
 /* Settings share one row, switch and field system on desktop and touch screens. */
@@ -247,9 +251,9 @@ select:is(.app-select, .settings-select):focus-visible {
 
 .settings-switch { display: flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; flex-shrink: 0; border-radius: var(--radius-control); }
 .settings-switch:disabled { opacity: 0.45; }
-.settings-switch-track { position: relative; display: block; width: 2.5rem; height: 1.375rem; border-radius: 999px; background: var(--color-app-border-strong); transition: background var(--motion-fast); }
+.settings-switch-track { position: relative; display: block; width: 2.5rem; height: 1.375rem; border-radius: 999px; background: var(--color-app-border-strong); transition: background var(--motion-fast) var(--ease-standard); }
 .settings-switch[aria-checked="true"] .settings-switch-track { background: var(--color-app-accent); }
-.settings-switch-thumb { position: absolute; inset-inline-start: 0.1875rem; top: 0.1875rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0002; transition: transform var(--motion-fast); }
+.settings-switch-thumb { position: absolute; inset-inline-start: 0.1875rem; top: 0.1875rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0002; transition: transform var(--motion-standard) var(--ease-standard); }
 .settings-switch[aria-checked="true"] .settings-switch-thumb { transform: translateX(1.125rem); }
 [dir="rtl"] .settings-switch[aria-checked="true"] .settings-switch-thumb { transform: translateX(-1.125rem); }
 .settings-stepper { display: flex; align-items: center; gap: 0.25rem; border: 1px solid var(--color-app-border); border-radius: var(--radius-control); background: var(--color-app-surface-raised); }
@@ -279,7 +283,7 @@ select:is(.app-select, .settings-select):focus-visible {
 
 .quiet-control {
   border-radius: var(--radius-control);
-  transition-property: color, background-color, border-color, box-shadow, filter, opacity;
+  transition-property: transform, color, background-color, border-color, box-shadow, filter, opacity;
   transition-duration: var(--motion-fast);
   transition-timing-function: var(--ease-standard);
 }
@@ -299,6 +303,7 @@ select:is(.app-select, .settings-select):focus-visible {
 }
 
 .quiet-control:active:not(:disabled) {
+  transform: scale(0.97);
   filter: brightness(0.96);
 }
 
@@ -385,6 +390,8 @@ select:is(.app-select, .settings-select):focus-visible {
   box-shadow: var(--shadow-floating);
   backdrop-filter: blur(20px) saturate(120%);
   -webkit-backdrop-filter: blur(20px) saturate(120%);
+  transform-origin: top;
+  animation: ui-enter-menu var(--motion-fast) var(--ease-standard) both;
 }
 
 .search-filter-trigger {
@@ -642,6 +649,7 @@ select:is(.app-select, .settings-select):focus-visible {
   background: color-mix(in srgb, #050608 90%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+  animation: ui-fade-in var(--motion-standard) var(--ease-standard) both;
 }
 
 .viewer-panel {
@@ -650,6 +658,7 @@ select:is(.app-select, .settings-select):focus-visible {
   border-radius: var(--radius-container);
   background: #050608;
   box-shadow: var(--shadow-floating);
+  animation: ui-enter-dialog var(--motion-standard) var(--ease-standard) both;
 }
 
 .viewer-toolbar {
@@ -1070,8 +1079,41 @@ select:is(.app-select, .settings-select):focus-visible {
 .motion-reduced [data-ui-motion] { opacity: 1 !important; transform: none !important; }
 .ui-enter { animation: ui-enter var(--motion-standard) var(--ease-standard); }
 .ui-enter-sheet { animation: ui-enter-sheet var(--motion-slow) var(--ease-standard); }
-@keyframes ui-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@keyframes ui-enter-sheet { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.animate-in {
+  --enter-opacity: 1;
+  --enter-scale: 1;
+  --enter-x: 0px;
+  --enter-y: 0px;
+  animation: ui-animate-in var(--motion-standard) var(--ease-standard) both;
+}
+.fade-in { --enter-opacity: 0; }
+.zoom-in-95 { --enter-scale: 0.96; }
+.slide-in-from-top-1 { --enter-y: -6px; }
+.slide-in-from-top-2 { --enter-y: -8px; }
+.slide-in-from-bottom { --enter-y: 20px; }
+.slide-in-from-bottom-2 { --enter-y: 10px; }
+@keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-enter { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes ui-enter-dialog { from { opacity: 0; transform: scale(0.96) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ui-enter-menu { from { opacity: 0; transform: scale(0.95) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes ui-enter-sheet { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes ui-animate-in {
+  from {
+    opacity: var(--enter-opacity);
+    transform: translate3d(var(--enter-x), var(--enter-y), 0) scale(var(--enter-scale));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .auth-glass, .quiet-toolbar, .quiet-menu, .viewer-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--color-app-surface-raised) !important;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   [data-ui-motion] { opacity: 1 !important; transform: none !important; }
