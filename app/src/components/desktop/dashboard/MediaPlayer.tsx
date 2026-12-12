@@ -120,11 +120,7 @@ export function MediaPlayer(props: MediaPlayerProps) {
         ? `${streamInfo.base_url}/stream/${folderIdParam}/${file.id}?token=${encodeURIComponent(streamInfo.token)}${streamCredential}`
         : null;
 
-    // Only remote MP4s need the adaptive player and MP4 parser. While they
-    // load, keep navigation available without starting a second stream.
-    // TDMP1 range reads are verified by the stream server. Single-document
-    // transcode and remux endpoints deliberately refuse manifest IDs.
-    const adaptiveUrl = !file.is_multipart && !localPath && isMp4Video(file.name) ? streamUrl : null;
+    const adaptiveUrl = !file.is_multipart && !localPath && (isMp4Video(file.name) || file.mime_type?.toLowerCase() === 'video/mp4') ? streamUrl : null;
     const nativePlayer = (
         <NativeMediaPlayer
             {...props}
@@ -171,8 +167,8 @@ function NativeMediaPlayer({
 }: NativeMediaPlayerProps) {
     const closeRef = useRef<HTMLButtonElement>(null);
     useModalFocus(containerRef, () => isFullscreen || document.fullscreenElement ? toggleFullscreen() : onClose());
-    const isVideo = isVideoFile(file.name);
-    const isAudio = isAudioFile(file.name);
+    const isVideo = isVideoFile(file.name, file.mime_type);
+    const isAudio = isAudioFile(file.name, file.mime_type);
 
     // This listener unmounts when the adaptive player takes over.
     useEffect(() => {

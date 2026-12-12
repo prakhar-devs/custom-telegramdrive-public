@@ -21,7 +21,7 @@ export function describeFileActions(file: TelegramFile): FileActionDescriptor {
     canRename: renameKind(file) !== null,
     previewAction: isFolder
       ? 'open'
-      : isMediaFile(file.name)
+      : isMediaFile(file.name, file.mime_type)
         ? 'play'
         : isPdfFile(file.name)
           ? 'view_pdf'

@@ -163,7 +163,7 @@ pub(crate) fn media(
         ],
         file: file.raw,
         thumb: Some(thumbnail.raw),
-        mime_type: video.mime_type.to_string(),
+        mime_type: "video/mp4".to_string(),
         stickers: None,
         ttl_seconds: None,
         video_cover: None,

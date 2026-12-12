@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS: Settings = {
   maxConcurrentDownloads: 6,
   zipFolders: true,
   dedupMode: 'off',
-  videoUploadMode: 'file',
+  videoUploadMode: 'media',
   videoFilenameCaption: true,
   language: 'system',
   crashReportingEnabled: false,
