@@ -31,9 +31,13 @@ os_info = { version = "3.12.0", default-features = false }
 log = "0.4.28"
 tokio = { version = "1.47.1", default-features = false, features = ["io-util", "sync", "time", "net", "macros", "rt"] }
 tokio-socks = { version = "0.5.2", optional = true }
-hickory-resolver = { version = "0.26.3", optional = true }
+hickory-resolver = { version = "0.26.3", optional = true, default-features = false, features = ["tokio"] }
 url = { version = "2.5.7", optional = true }
 urlencoding = { version = "2", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 resolv-conf = { version = "0.7", optional = true }
+
+# system-config links macOS-only SCDynamicStore symbols, which fail to link on iOS.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+hickory-resolver = { version = "0.26.3", optional = true, default-features = false, features = ["tokio", "system-config"] }

@@ -48,6 +48,7 @@ impl NetStream {
             net::{IpAddr, SocketAddr},
         };
 
+        #[cfg(not(target_os = "ios"))]
         use hickory_resolver::{
             Resolver,
             config::{LookupIpStrategy, ResolverConfig},
@@ -74,6 +75,22 @@ impl NetStream {
             other => other,
         };
         let socks_addr = match host {
+            // iOS has no hickory system-config; use the OS resolver, IPv4 first like below.
+            #[cfg(target_os = "ios")]
+            Host::Domain(domain) => {
+                let addrs: Vec<SocketAddr> =
+                    tokio::net::lookup_host((domain, port)).await?.collect();
+                addrs
+                    .iter()
+                    .find(|addr| addr.is_ipv4())
+                    .or_else(|| addrs.first())
+                    .copied()
+                    .ok_or(io::Error::new(
+                        ErrorKind::NotFound,
+                        format!("proxy host did not return any ip address: {}", domain),
+                    ))?
+            }
+            #[cfg(not(target_os = "ios"))]
             Host::Domain(domain) => {
                 // Preserve the pinned transport's system DNS configuration and
                 // first-address behavior across the Hickory security update.
