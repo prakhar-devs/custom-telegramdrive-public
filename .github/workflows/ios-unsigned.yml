@@ -1,0 +1,62 @@
+# Personal-use iOS build: produces an UNSIGNED .ipa to be signed/installed with Sideloadly.
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Install JS dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Generate Xcode project
+        working-directory: app
+        run: npm run tauri -- ios init --ci
+
+      - name: Build app without code signing
+        working-directory: app/src-tauri/gen/apple
+        run: |
+          project=$(ls -d *.xcodeproj | head -1)
+          scheme=$(xcodebuild -list -json -project "$project" | python3 -c 'import json,sys; print(next(s for s in json.load(sys.stdin)["project"]["schemes"] if s.endswith("_iOS")))')
+          xcodebuild build \
+            -project "$project" -scheme "$scheme" \
+            -configuration Release -sdk iphoneos -arch arm64 \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package .ipa
+        working-directory: app/src-tauri/gen/apple
+        run: |
+          app=$(find build/Build/Products -maxdepth 2 -name '*.app' -path '*iphoneos*' | head -1)
+          test -n "$app" || { echo "No .app produced"; exit 1; }
+          mkdir -p Payload && cp -R "$app" Payload/
+          zip -qry "$GITHUB_WORKSPACE/TelegramDrive-unsigned.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TelegramDrive-unsigned-ipa
+          path: TelegramDrive-unsigned.ipa
+          retention-days: 7
