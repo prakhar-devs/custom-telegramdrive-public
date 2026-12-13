@@ -94,6 +94,10 @@ tokio-rustls = "0.26"
 rustls = "0.23.46"
 webpki-roots = "0.26"
 
+# Personal iOS builds: lets Safari Web Inspector attach to the release app for debugging.
+[target.'cfg(target_os = "ios")'.dependencies]
+tauri = { version = "2", features = ["devtools"] }
+
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 ed25519-dalek = "3.0"
 
