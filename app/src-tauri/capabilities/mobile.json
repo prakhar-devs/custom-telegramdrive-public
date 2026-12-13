@@ -22,9 +22,14 @@
         },
         {
           "path": "$APPDATA/**"
-        },
+        }
+      ]
+    },
+    {
+      "identifier": "fs:allow-read-file",
+      "allow": [
         {
-          "path": "$APPLOG/**"
+          "path": "$APPDATA/logs/**"
         }
       ]
     },
