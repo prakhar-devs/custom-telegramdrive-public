@@ -57,6 +57,12 @@ pub fn init() {
     });
     if log::set_logger(logger).is_ok() {
         log::set_max_level(logger.console.filter().max(logger.file_level));
+        // Panics otherwise reach only stderr, which mobile builds cannot show.
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            log::error!("panic: {info}");
+            default_hook(info);
+        }));
     }
 }
 

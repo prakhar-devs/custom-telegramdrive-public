@@ -1094,6 +1094,7 @@ fn telegram_media_chunks(
                 }
                 Ok(None) => break,
                 Err(error) => {
+                    log::error!("Telegram media chunk download failed: {error}");
                     yield Err(actix_web::error::ErrorBadGateway(error));
                     break;
                 }
