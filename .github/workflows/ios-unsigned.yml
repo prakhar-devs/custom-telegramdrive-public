@@ -37,21 +37,17 @@ jobs:
         run: npm run tauri -- ios init --ci
 
       - name: Build app without code signing
-        working-directory: app/src-tauri/gen/apple
-        run: |
-          project=$(ls -d *.xcodeproj | head -1)
-          scheme=$(xcodebuild -list -json -project "$project" | python3 -c 'import json,sys; print(next(s for s in json.load(sys.stdin)["project"]["schemes"] if s.endswith("_iOS")))')
-          xcodebuild build \
-            -project "$project" -scheme "$scheme" \
-            -configuration Release -sdk iphoneos -arch arm64 \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+        working-directory: app
+        run: npm run tauri -- ios build --ci --no-sign
 
       - name: Package .ipa
         working-directory: app/src-tauri/gen/apple
         run: |
-          app=$(find build/Build/Products -maxdepth 2 -name '*.app' -path '*iphoneos*' | head -1)
-          test -n "$app" || { echo "No .app produced"; exit 1; }
+          ipa=$(find build -name '*.ipa' | head -1)
+          if [ -n "$ipa" ]; then cp "$ipa" "$GITHUB_WORKSPACE/TelegramDrive-unsigned.ipa"; exit 0; fi
+          # shortcut: no .ipa from --no-sign, so wrap the archived .app ourselves (Sideloadly re-signs it)
+          app=$(find build -maxdepth 6 -path '*.xcarchive/Products/Applications/*.app' | head -1)
+          test -n "$app" || { echo "No .ipa or .app produced"; find build -maxdepth 4; exit 1; }
           mkdir -p Payload && cp -R "$app" Payload/
           zip -qry "$GITHUB_WORKSPACE/TelegramDrive-unsigned.ipa" Payload
 
