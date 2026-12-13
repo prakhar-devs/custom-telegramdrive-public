@@ -1,8 +1,9 @@
 {
   "identifier": "mobile-only",
-  "description": "Permissions required only on Android",
+  "description": "Permissions required on Android and iOS",
   "platforms": [
-    "android"
+    "android",
+    "iOS"
   ],
   "windows": [
     "main"
