@@ -4,7 +4,7 @@ Short reference for agents working in this fork. Always follow `AGENTS.md` (E2E-
 
 ## Branching & Maintenance
 
-- **Custom branch:** `custom-changes` (created from `main`, **local-only — never push `custom-changes` to `origin` / GitHub**).
+- **Custom branch:** `custom-changes` (created from `main`). **Never push it to `origin`** (upstream; push URL is `no-push` and `.git/hooks/pre-push` blocks it). Push only to the private `personal` remote: `git push --force-with-lease personal custom-changes:main`.
 - **Never commit without permission:** Never run `git commit` unless the user explicitly asks or grants permission.
 - **Never merge/apply stashed changes:** Never merge, pop, or apply existing `git stash` entries into working changes unless the user explicitly asks.
 - **Updating from upstream:** Pull `main` (`git checkout main && git pull origin main`), then switch to `custom-changes` and rebase (`git checkout custom-changes && git rebase main`) so upstream features come in while these custom changes stay intact.
