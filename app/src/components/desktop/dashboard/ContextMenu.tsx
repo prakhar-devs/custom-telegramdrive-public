@@ -44,6 +44,8 @@ export function ContextMenu({ x, y, file, onClose, onDownload, onDelete, onPrevi
             if (y + rect.height > window.innerHeight) {
                 newY = y - rect.height;
             }
+            newX = Math.max(8, Math.min(newX, window.innerWidth - rect.width - 8));
+            newY = Math.max(8, Math.min(newY, window.innerHeight - rect.height - 8));
             setAdjustedPos({ x: newX, y: newY });
         }
     }, [x, y]);
@@ -76,7 +78,7 @@ export function ContextMenu({ x, y, file, onClose, onDownload, onDelete, onPrevi
     return (
         <div
             ref={menuRef}
-            className="quiet-menu fixed z-50 flex min-w-[220px] flex-col gap-0.5 p-1.5 animate-in fade-in zoom-in-95 duration-100"
+            className="quiet-menu fixed z-50 flex max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] min-w-[220px] flex-col gap-0.5 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-100"
             style={{ left: adjustedPos.x, top: adjustedPos.y }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}

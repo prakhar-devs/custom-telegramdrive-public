@@ -49,9 +49,17 @@ Short reference for agents working in this fork. Always follow `AGENTS.md` (E2E-
 10. **Removed Browser "Desktop App Required" Guard:**
     - Removed the `isBrowser` (`!('__TAURI_INTERNALS__' in window)`) check in `AuthWizard.tsx` so the app UI renders in a regular browser instead of showing the "Desktop App Required" blocker screen. (Note: Tauri `invoke()` backend calls still require the desktop/Tauri runtime unless bridged/mocked.)
 
+11. **Mobile-Responsive UI (Drawer Sidebar, Touch Actions, Safe Areas, Responsive Modals):**
+    - Converted `Sidebar.tsx` into a slide-over drawer on `< md` viewports (`mobileOpen` / `onMobileClose` + backdrop + safe-area insets + auto-close on navigation), toggled from the mobile menu button in `DesktopDashboard.tsx`, while keeping the desktop inline collapsible sidebar unchanged.
+    - Updated `DesktopDashboard.tsx` to use `h-[100dvh]` and safe-area top/bottom insets; updated `TopBar.tsx` to hide the redundant breadcrumb on `< md`, compact the Upload button label on `< sm`, and constrain dropdown `MenuPanel` widths to viewport.
+    - Exposed `.file-card-actions`, `.file-card-select`, and `.sidebar-item-more` on `@media (hover: none)` touch devices in `App.css`, and clamped `ContextMenu.tsx` inside viewport bounds.
+    - Replaced fixed-pixel modal widths with `w-[min(...,calc(100vw-2rem))]` in `BulkShareResults.tsx`, `RenameFileModal.tsx`, `RenameFolderModal.tsx`, `MoveToFolderModal.tsx`, and `ConfirmationDialogs.tsx`, added safe-area bottom inset to `TransferCenter.tsx`, and improved mobile wrapping in `AdaptiveMediaPlayer.tsx` / `MediaPlayer.tsx`.
+
 ## Modified & Added Files
 
 - `app/src/App.tsx` — Removed `AdGateway` / `sponsor-check` / `ad_click_thanks` flow.
+- `app/src/components/desktop/DesktopDashboard.tsx`, `Sidebar.tsx`, `TopBar.tsx`, `ContextMenu.tsx`, `FileCard.tsx`, `SidebarItem.tsx`, `App.css` — Mobile drawer sidebar, safe-area insets, compact mobile toolbar, touch-visible actions, viewport-clamped menus.
+- `app/src/components/desktop/dashboard/BulkShareResults.tsx`, `RenameFileModal.tsx`, `RenameFolderModal.tsx`, `MoveToFolderModal.tsx`, `TransferCenter.tsx`, `AdaptiveMediaPlayer.tsx`, `MediaPlayer.tsx`, `app/src/components/shared/ConfirmationDialogs.tsx` — Responsive modal/player widths and mobile wrapping.
 - `app/src/components/shared/AuthWizard.tsx` — Removed unused `Heart` import (login Donate UI removed) and removed the `isBrowser` / `Desktop App Required` blocker screen.
 - `app/src/components/desktop/DesktopDashboard.tsx` — Removed `DesktopAdBanner` and `SupporterOfferDialog` mounts.
 - `app/src/components/mobile/MobileDashboard.tsx` — Removed `AdsterraBanner` and `SupporterOfferDialog` mounts.

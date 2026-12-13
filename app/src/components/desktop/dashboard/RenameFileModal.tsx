@@ -61,7 +61,7 @@ export function RenameFileModal({ fileName, localOnly, onRename, onClose }: Rena
                 aria-modal="true"
                 aria-labelledby={titleId}
                 tabIndex={-1}
-                className="bg-telegram-surface border border-telegram-border rounded-xl w-[360px] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+                className="bg-telegram-surface border border-telegram-border rounded-xl w-[min(360px,calc(100vw-2rem))] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="p-4 border-b border-telegram-border flex items-center justify-between">

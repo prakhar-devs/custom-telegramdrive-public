@@ -216,7 +216,7 @@ function NativeMediaPlayer({
     }, [containerRef, onNext, onPrev, toggleFullscreen]);
 
     return (
-        <div className={`viewer-overlay fixed inset-0 z-[200] animate-in fade-in duration-150 ${isFullscreen ? 'p-0' : 'flex items-center justify-center p-4'}`} onClick={onClose}>
+        <div className={`viewer-overlay fixed inset-0 z-[200] animate-in fade-in duration-150 ${isFullscreen ? 'p-0' : 'flex items-center justify-center p-2 sm:p-4'}`} onClick={onClose}>
             <div ref={containerRef} role="dialog" aria-modal="true" aria-label={sanitizeDisplayName(file.name)} tabIndex={-1} className={`relative ${isFullscreen ? 'w-full h-full' : 'media-viewer-shell w-full max-w-6xl flex flex-col items-center'}`} onClick={e => e.stopPropagation()}>
                 <div className={`viewer-toolbar z-30 ${isFullscreen ? 'absolute end-4 top-4' : 'relative mb-2 self-end shrink-0'}`}>
                     <button
@@ -304,7 +304,7 @@ function NativeMediaPlayer({
                 {!isFullscreen && <PlaybackControls playback={playback} />}
 
                 {/* Keyboard shortcut hints */}
-                {!isFullscreen && <div className="media-viewer-shortcuts flex flex-wrap items-center justify-center text-[10px] text-white/40 select-none">
+                {!isFullscreen && <div className="media-viewer-shortcuts hidden sm:flex flex-wrap items-center justify-center text-[10px] text-white/40 select-none">
                     <span className="flex items-center gap-1">
                         <kbd className="px-1 py-0.5 rounded bg-white/10 text-white/40 text-[9px] font-mono">← →</kbd> {i18n.t('viewer.navigate')}
                     </span>

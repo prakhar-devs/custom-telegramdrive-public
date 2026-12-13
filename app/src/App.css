@@ -1225,3 +1225,11 @@ select:is(.app-select, .settings-select):focus-visible {
     transform: none;
   }
 }
+
+@media (hover: none) {
+  .file-card-actions,
+  .file-card-select,
+  .sidebar-item-more {
+    opacity: 1;
+  }
+}

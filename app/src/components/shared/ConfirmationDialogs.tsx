@@ -85,7 +85,7 @@ export default function ConfirmationDialogs({ isOpen, collisionOpen, options, on
             </div>}
             {isOpen && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm">
-                    <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" tabIndex={-1} className="bg-[#1c1c1c] border border-white/10 rounded-xl p-6 w-96 shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" tabIndex={-1} className="bg-[#1c1c1c] border border-white/10 rounded-xl p-6 w-[min(24rem,calc(100vw-2rem))] shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
                         <h3 id="confirm-dialog-title" className="text-lg font-medium text-white mb-2">{options.title}</h3>
                         <p className="text-telegram-subtext text-sm mb-6 whitespace-pre-line">{options.message}</p>
                         <div className="flex justify-end gap-3">

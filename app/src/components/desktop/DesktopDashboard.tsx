@@ -34,7 +34,7 @@ import { ExternalDropBlocker } from './dashboard/ExternalDropBlocker';
 import type { SettingsTab } from './dashboard/SettingsModal';
 import { LazyFeatureBoundary } from '../shared/LazyFeatureBoundary';
 import { SyncDashboard } from './sync/SyncDashboard';
-import { Files } from 'lucide-react';
+import { Files, Menu } from 'lucide-react';
 
 // Hooks
 import { useTelegramConnection } from '../../hooks/useTelegramConnection';
@@ -78,6 +78,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     const [workspaceKeys, setWorkspaceKeys] = useState<string[] | null>(null);
     const [workspaceInitialTab, setWorkspaceInitialTab] = useState<WorkspaceHubTab>('library');
     const [workspaceInitialQuery, setWorkspaceInitialQuery] = useState('');
+    const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     useEffect(() => {
         const organize = (event: Event) => setWorkspaceKeys((event as CustomEvent<{ keys: string[] }>).detail.keys);
         window.addEventListener(ORGANIZE_FILES_EVENT, organize);
@@ -946,7 +947,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             onDragCancel={() => setInternalDrag(null)}
             onDragEnd={handleInternalDragEnd}
         >
-            <div className="desktop-shell relative flex h-screen w-full overflow-hidden bg-app-canvas">
+            <div className="desktop-shell relative flex h-[100dvh] w-full overflow-hidden bg-app-canvas">
                 <SyncDashboard />
 
             <ExternalDropBlocker
@@ -1055,10 +1056,22 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                 createFolderRequest={createFolderRequest}
                 activeSmartView={activeSmartView}
                 onSmartViewChange={setActiveSmartView}
+                mobileOpen={mobileSidebarOpen}
+                onMobileClose={() => setMobileSidebarOpen(false)}
             />
 
-            <section aria-label={currentViewName} className="flex min-w-0 flex-1 flex-col">
-                <div className="desktop-chrome-row justify-end"><button type="button" onClick={() => { setWorkspaceInitialTab('library'); setWorkspaceInitialQuery(''); setWorkspaceKeys([]); }} className="quiet-control flex h-8 items-center gap-2 px-3 text-ui font-medium text-app-accent hover:bg-app-hover"><Files className="h-4 w-4" />{t('workspace.title')}</button></div>
+            <section aria-label={currentViewName} className="flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
+                <div className="desktop-chrome-row !h-auto min-h-[calc(var(--metric-toolbar-desktop)+env(safe-area-inset-top,0px))] justify-between pt-[env(safe-area-inset-top)] md:!h-[var(--metric-toolbar-desktop)] md:min-h-[var(--metric-toolbar-desktop)] md:justify-end md:pt-0">
+                    <button
+                        type="button"
+                        onClick={() => setMobileSidebarOpen(true)}
+                        className="quiet-control flex h-8 w-8 items-center justify-center text-app-text-secondary hover:text-app-text md:hidden"
+                        aria-label={t('common.expand_sidebar')}
+                    >
+                        <Menu className="h-4 w-4" />
+                    </button>
+                    <button type="button" onClick={() => { setWorkspaceInitialTab('library'); setWorkspaceInitialQuery(''); setWorkspaceKeys([]); }} className="quiet-control flex h-8 items-center gap-2 px-3 text-ui font-medium text-app-accent hover:bg-app-hover"><Files className="h-4 w-4" />{t('workspace.title')}</button>
+                </div>
                 <TopBar
                     currentFolderName={currentViewName}
                     fileCount={displayedFiles.length}

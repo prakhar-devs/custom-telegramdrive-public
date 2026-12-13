@@ -112,7 +112,7 @@ export function SidebarItem({
                     ref={triggerRef}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={openFromTrigger}
-                    className="quiet-control flex h-7 w-7 items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-app-hover focus-visible:opacity-100"
+                    className="sidebar-item-more quiet-control flex h-7 w-7 items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-app-hover focus-visible:opacity-100"
                     title={t('files.folder_settings')}
                     aria-label={t('files.folder_settings')}
                 >

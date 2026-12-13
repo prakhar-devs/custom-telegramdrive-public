@@ -22,7 +22,7 @@ export function MoveToFolderModal({ folders, onClose, onSelect, activeFolderId, 
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-app-overlay p-4 backdrop-blur-sm" onClick={onClose}>
-            <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="move-to-folder-title" tabIndex={-1} className="quiet-raised flex max-h-[80vh] w-80 flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="move-to-folder-title" tabIndex={-1} className="quiet-raised flex max-h-[80vh] w-[min(20rem,calc(100vw-2rem))] flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
                 <div className="p-4 border-b border-telegram-border flex justify-between items-center">
                     <h3 id="move-to-folder-title" className="text-telegram-text font-medium truncate max-w-[220px]">
                         {copy ? t('settings.dedup_copy') : fileName ? t('files.move_file_to_folder', { name: sanitizeDisplayName(fileName) }) : t('files.move_to_folder')}

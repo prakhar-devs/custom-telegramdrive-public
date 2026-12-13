@@ -1234,7 +1234,7 @@ export function AdaptiveMediaPlayer({
                 )}
 
                 {/* Bottom bar: file info + volume + quality selector (non-fullscreen) */}
-                {!isFullscreen && <div className="media-viewer-file-info w-full flex items-center justify-between gap-3">
+                {!isFullscreen && <div className="media-viewer-file-info w-full flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 text-start">
                         <h3 className="truncate text-ui font-medium text-white" title={sanitizeDisplayName(file.name)}><bdi dir="auto">{sanitizeDisplayName(file.name)}</bdi></h3>
                         <p className="flex items-center gap-2 text-badge text-white/40">

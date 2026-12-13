@@ -133,7 +133,7 @@ export function TopBar({
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={stopControlShortcuts}
             >
-                <div className="flex min-w-0 flex-[0_1_12rem] items-center gap-1.5 text-ui">
+                <div className="hidden min-w-0 flex-[0_1_12rem] items-center gap-1.5 text-ui md:flex">
                     <span className="shrink-0 text-app-text-tertiary">{t('common.files')}</span>
                     <span className="shrink-0 text-app-text-tertiary" aria-hidden="true">/</span>
                     <span className="truncate font-medium text-app-text" title={currentFolderName}><bdi dir="auto">{currentFolderName}</bdi></span>
@@ -172,7 +172,7 @@ export function TopBar({
                             <span className="font-mono">{!proxyStatus ? '…' : proxyStatus.reachable ? `${proxyStatus.latency_ms}ms` : '—'}</span>
                         </div>
                     )}
-                    <Button variant="primary" onClick={onUploadClick} leadingIcon={<UploadCloud className={toolbarIcon} />} className="toolbar-upload-action">{t('common.upload')}</Button>
+                    <Button variant="primary" onClick={onUploadClick} leadingIcon={<UploadCloud className={toolbarIcon} />} className="toolbar-upload-action" aria-label={t('common.upload')}><span className="hidden sm:inline">{t('common.upload')}</span></Button>
                     {onSync && (
                         <IconButton
                             label={isSyncing ? t('common.syncing') : t('common.sync')}
@@ -187,7 +187,7 @@ export function TopBar({
                             <MoreHorizontal className={toolbarIcon} />
                         </IconButton>
                         {showMore && (
-                            <MenuPanel className="absolute end-0 top-9 z-50 w-56">
+                            <MenuPanel className="absolute end-0 top-9 z-50 w-[min(14rem,calc(100vw-2rem))]">
                                 <MenuItem onClick={() => runMoreAction(onNewFolderClick)}><FolderPlus className={menuIcon} />{t('common.create_folder')}</MenuItem>
                                 <MenuItem onClick={() => runMoreAction(onDownloadFolder)}><HardDrive className={menuIcon} />{t('files.download_folder')}</MenuItem>
                                 <MenuItem onClick={() => runMoreAction(onRemoteUploadClick)}><Globe className={menuIcon} />{t('files.remote_upload')}</MenuItem>
@@ -228,7 +228,7 @@ export function TopBar({
                         <div className="relative" ref={viewRef}>
                             <IconButton label={t('ui_copy.sort_files')} onClick={toggleViewOptions} aria-expanded={showViewOptions} className={showViewOptions ? 'bg-app-selected text-app-accent' : ''}><ArrowUpDown className={toolbarIcon} /></IconButton>
                             {showViewOptions && (
-                                <MenuPanel className="absolute end-0 top-9 z-50 w-64">
+                                <MenuPanel className="absolute end-0 top-9 z-50 w-[min(16rem,calc(100vw-2rem))]">
                                     <div className="px-2 pb-2 pt-1 text-badge font-medium text-app-text-tertiary">{t('ui_copy.sort_files')}</div>
                                     <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('ui_copy.sort_files')}>
                                         {(['name', 'size', 'date'] as const).map(field => (
