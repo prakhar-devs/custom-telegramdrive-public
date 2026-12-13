@@ -97,9 +97,12 @@ webpki-roots = "0.26"
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 ed25519-dalek = "3.0"
 
+# iOS uses the Keychain (apple-native) for the Telegram API hash in api_secret.rs.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust"] }
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 dav-server = { version = "0.11", features = ["actix-compat"] }
-keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust"] }
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 # Native message box for the startup-failure report, shown before any window
