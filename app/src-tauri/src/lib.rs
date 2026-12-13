@@ -83,7 +83,7 @@ pub mod startup_failure;
 mod startup_smoke;
 pub mod temp_artifacts;
 mod traffic;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(target_os = "android"))]
 pub mod transfer_engine;
 pub mod vpn_optimizer;
 
@@ -1309,7 +1309,7 @@ pub fn run() {
                 e
             })?;
             app.manage(db_pool.clone());
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             {
                 let transfer_engine = transfer_engine::TransferEngine::initialize(app.handle().clone())
                     .map_err(|error| {
@@ -1318,6 +1318,7 @@ pub fn run() {
                     })?;
                 let initial_jobs = transfer_engine.startup_snapshot();
                 app.manage(transfer_engine.clone());
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if let Some(notifications) = app.try_state::<
                     Arc<desktop_notifications::DesktopNotificationCoordinator>,
                 >() {
@@ -1575,37 +1576,37 @@ pub fn run() {
             commands::cmd_get_thumbnail,
             commands::cmd_get_stream_info,
             commands::cmd_cancel_transfer,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_activity,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_adopt_legacy,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_discard_legacy,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_enqueue_many,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_list,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_set_limits,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_pause,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_resume,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_cancel,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_retry,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_retry_failed_upload,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_supply_prompt_token,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_pause_all,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_resume_all,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_cancel_all,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(target_os = "android"))]
             transfer_engine::cmd_transfer_clear_terminal,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             desktop_preferences::cmd_get_desktop_preferences,
@@ -1760,7 +1761,7 @@ pub fn run() {
                             log::error!("Folder sync did not shut down cleanly: {error}");
                         }
                     }
-                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                    #[cfg(not(target_os = "android"))]
                     if let Some(transfer_engine) =
                         app_handle.try_state::<Arc<transfer_engine::TransferEngine>>()
                     {
