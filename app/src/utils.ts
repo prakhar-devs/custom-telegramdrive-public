@@ -1,4 +1,4 @@
-export { isAndroidPlatform } from './utils/platform';
+export { isAndroidPlatform, isMobilePlatform } from './utils/platform';
 export {
   formatBytes,
   isArchiveFile,

@@ -8,7 +8,7 @@ import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { DropUploadResult, DroppedPathValidation, QueueItem, UploadProtectionIntent } from '../types';
-import { isAndroidPlatform, showFileDialogFallback, pickWithFallback } from '../utils';
+import { isAndroidPlatform, isMobilePlatform, showFileDialogFallback, pickWithFallback } from '../utils';
 import { useSettings } from '../context/SettingsContext';
 import type { Store } from '@tauri-apps/plugin-store';
 import { useTranslation } from 'react-i18next';
@@ -121,7 +121,7 @@ export function useFileUpload(
 
     // Listen for progress events from Rust
     useEffect(() => {
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         let unlistenProgress: UnlistenFn | undefined;
         let unlistenRemote: UnlistenFn | undefined;
 
@@ -157,7 +157,7 @@ export function useFileUpload(
     }, []);
 
     useEffect(() => {
-        if (isAndroidPlatform) {
+        if (isMobilePlatform) {
             setUploadQueue(queue => queue.map(item => {
                 if (item.ownerId === ownerId || !['uploading', 'downloading', 'encrypting', 'verifying'].includes(item.status)) return item;
                 pausedRef.current.add(item.id);
@@ -173,7 +173,7 @@ export function useFileUpload(
 
     // Desktop queue state is a revisioned projection of the durable Rust engine.
     useEffect(() => {
-        if (isAndroidPlatform) return;
+        if (isMobilePlatform) return;
         let disposed = false;
         let unlisten: UnlistenFn | undefined;
         const accept = (
@@ -233,9 +233,9 @@ export function useFileUpload(
     }, [queryClient, t, ownerId]);
 
     useEffect(() => {
-        if (!store || initialized || initializingRef.current || (!isAndroidPlatform && !ownerId)) return;
+        if (!store || initialized || initializingRef.current || (!isMobilePlatform && !ownerId)) return;
         initializingRef.current = true;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void store.get<QueueItem[]>('uploadQueue').then(async saved => {
                 const pending = saved ? restoreUploadQueue(saved, false) : [];
                 if (pending.length > 0) {
@@ -254,7 +254,7 @@ export function useFileUpload(
         }
         store.get<QueueItem[]>('uploadQueue').then((saved) => {
             if (saved && saved.length > 0) {
-                const pending = restoreUploadQueue(saved, isAndroidPlatform);
+                const pending = restoreUploadQueue(saved, isMobilePlatform);
                 if (pending.length > 0) {
                     setUploadQueue(previous => [
                         ...pending.filter(item => !previous.some(existing => existing.id === item.id)),
@@ -273,9 +273,9 @@ export function useFileUpload(
     }, [store, initialized, ownerId]);
 
     useEffect(() => {
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         if (!store || !initialized) return;
-        const pending = serializeUploadQueue(uploadQueue, isAndroidPlatform);
+        const pending = serializeUploadQueue(uploadQueue, isMobilePlatform);
         persistenceChainRef.current = persistenceChainRef.current
             .catch(() => undefined)
             .then(async () => {
@@ -290,7 +290,7 @@ export function useFileUpload(
     }, [store, uploadQueue, initialized]);
 
     useEffect(() => {
-        if (isAndroidPlatform) return;
+        if (isMobilePlatform) return;
         if (!hasStoredSettings) return;
         void configureDesktopTransferLimits(
             settings.maxConcurrentUploads || 1,
@@ -300,7 +300,7 @@ export function useFileUpload(
     }, [hasStoredSettings, settings.maxConcurrentDownloads, settings.maxConcurrentUploads, settings.strictUploadOrder]);
 
     useEffect(() => {
-        if (!isAndroidPlatform || !initialized) return;
+        if (!isMobilePlatform || !initialized) return;
         const activeStatuses: QueueItem['status'][] = ['uploading', 'downloading', 'encrypting', 'verifying'];
         if (!androidNetworkAvailable) {
             setUploadQueue(queue => {
@@ -328,15 +328,15 @@ export function useFileUpload(
 
     // Process up to maxConcurrentUploads in parallel
     useEffect(() => {
-        if (!isAndroidPlatform) return;
-        if (isAndroidPlatform && !androidNetworkAvailable) return;
-        if (isAndroidPlatform && (!store || !initialized)) return;
+        if (!isMobilePlatform) return;
+        if (isMobilePlatform && !androidNetworkAvailable) return;
+        if (isMobilePlatform && (!store || !initialized)) return;
         const maxConcurrent = settings.maxConcurrentUploads || 1;
         const available = maxConcurrent - activeCountRef.current;
         if (available <= 0) return;
         const pendingItems = uploadQueue.filter(i => ownsItem(i) && i.status === 'pending').slice(0, available);
         for (const item of pendingItems) {
-            if (!isAndroidPlatform) {
+            if (!isMobilePlatform) {
                 void processItem(item);
                 continue;
             }
@@ -365,7 +365,7 @@ export function useFileUpload(
     const enqueueUploadItems = async (items: QueueItem[]) => {
         if (items.length === 0) return;
         if (!isCurrent() || items.some(item => !ownsItem(item))) throw new Error("ACCOUNT_CHANGED");
-        if (isAndroidPlatform) {
+        if (isMobilePlatform) {
             setUploadQueue(previous => isCurrent() ? [...previous, ...items] : previous);
             return;
         }
@@ -492,7 +492,7 @@ export function useFileUpload(
                 } else if (errMsg.includes('FILE_TOO_BIG') || errMsg.includes('too large') || errMsg.includes('2 GB')) {
                     setUploadQueue(q => q.map(i => i.id === item.id ? { ...i, status: 'error', error: errMsg } : i));
                     toast.error(t('action_errors.file_limit'));
-                } else if (isAndroidPlatform && isTransientNetworkError(errMsg)) {
+                } else if (isMobilePlatform && isTransientNetworkError(errMsg)) {
                     keepTemporaryFileForResume = true;
                     setUploadQueue(q => q.map(i => i.id === item.id ? {
                         ...i,
@@ -587,6 +587,8 @@ export function useFileUpload(
     ): Promise<number> => {
         if (!paths || paths.length === 0) return 0;
         if (!isCurrent() || !actionOwnerId || ownerRef.current !== actionOwnerId) throw new Error("ACCOUNT_CHANGED");
+        // iOS pickers return percent-encoded file:// URLs; the backend needs plain paths.
+        paths = paths.map(path => path.startsWith('file://') ? decodeURIComponent(new URL(path).pathname) : path);
         const protection = await chooseAndStageProtection(paths.length);
         if (!protection) return 0;
         const preparedPaths: Array<{ path: string; androidStaged: boolean }> = [];
@@ -774,7 +776,7 @@ export function useFileUpload(
         if (!isCurrent()) return;
         await stopRetryBatch();
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferBulkAction('cancel', 'upload', ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             toast.info(i18n.t('transfer_copy.uploads_cancelled'));
             return;
@@ -798,7 +800,7 @@ export function useFileUpload(
         if (!isCurrent()) return;
         await stopRetryBatch();
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferBulkAction('pause', 'upload', ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             toast.info(i18n.t('transfer_copy.uploads_paused'));
             return;
@@ -817,7 +819,7 @@ export function useFileUpload(
 
     const resumeAll = () => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferBulkAction('resume', 'upload', ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             toast.info(i18n.t('transfer_copy.uploads_resumed'));
             return;
@@ -830,7 +832,7 @@ export function useFileUpload(
 
     const clearFinished = () => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void clearTerminalTransfers('upload', true, ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             return;
         }
@@ -844,7 +846,7 @@ export function useFileUpload(
 
     const cancelItem = (id: string) => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferItemAction('cancel', id, ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             return;
         }
@@ -884,7 +886,7 @@ export function useFileUpload(
             requireCurrent();
             if (stopped?.()) return 'stopped';
             if (!eligible() || cancelledRef.current.has(id)) return 'skipped';
-            if (!isAndroidPlatform) {
+            if (!isMobilePlatform) {
                 if (failedOnly) {
                     const result = await retryFailedUpload(id, ownerId!, promptToken);
                     return result.retried ? 'queued' : 'skipped';
@@ -918,7 +920,7 @@ export function useFileUpload(
 
     const pauseItem = (id: string) => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         const item = uploadQueueRef.current.find(candidate => ownsItem(candidate) && candidate.id === id);
         if (!item || !['pending', 'waiting_for_network', 'uploading', 'downloading', 'encrypting', 'verifying'].includes(item.status)) return;
         if (['uploading', 'downloading', 'encrypting', 'verifying'].includes(item.status)) {
@@ -932,7 +934,7 @@ export function useFileUpload(
 
     const resumeItem = (id: string) => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         setUploadQueue(queue => queue.map(item => ownsItem(item) && item.id === id && item.status === 'paused'
             ? { ...item, status: androidNetworkAvailableRef.current ? 'pending' : 'waiting_for_network', error: androidNetworkAvailableRef.current ? undefined : androidWaitingReason }
             : item));
@@ -940,7 +942,7 @@ export function useFileUpload(
 
 
     const retryFailed = async (): Promise<RetryFailedSummary | undefined> => {
-        if (isAndroidPlatform || !isCurrent() || !ownerId || retryBatchRef.current) return;
+        if (isMobilePlatform || !isCurrent() || !ownerId || retryBatchRef.current) return;
         const ids = uploadQueueRef.current.filter(item => ownsItem(item) && item.status === 'error').map(item => item.id);
         if (!ids.length) return;
         let finish!: () => void;

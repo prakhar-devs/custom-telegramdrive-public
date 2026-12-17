@@ -3,10 +3,11 @@ import { useState, useEffect, useRef } from 'react';
 import { useActionScope } from './useActionScope';
 import { invoke } from '@tauri-apps/api/core';
 import { save, open } from '@tauri-apps/plugin-dialog';
+import { documentDir, join } from '@tauri-apps/api/path';
 import { emit, listen, UnlistenFn } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { DownloadItem, FileEncryptionInfo, TelegramFile, VaultStatus } from '../types';
-import { isAndroidPlatform, showFileDialogFallback, pickWithFallback, sanitizeFilename } from '../utils';
+import { isAndroidPlatform, isMobilePlatform, showFileDialogFallback, pickWithFallback, sanitizeFilename } from '../utils';
 import { useSettings } from '../context/SettingsContext';
 import type { Store } from '@tauri-apps/plugin-store';
 import { useTranslation } from 'react-i18next';
@@ -90,7 +91,7 @@ export function useFileDownload(
 
     // Listen for progress events from Rust
     useEffect(() => {
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         let unlisten: UnlistenFn | undefined;
         listen<ProgressPayload>('download-progress', (event) => {
             setDownloadQueue(q => q.map(i =>
@@ -107,7 +108,7 @@ export function useFileDownload(
     }, []);
 
     useEffect(() => {
-        if (isAndroidPlatform) {
+        if (isMobilePlatform) {
             setDownloadQueue(queue => queue.map(item => {
                 if (item.ownerId === ownerId || !['downloading', 'decrypting', 'verifying'].includes(item.status)) return item;
                 pausedRef.current.add(item.id);
@@ -123,7 +124,7 @@ export function useFileDownload(
 
     // Desktop queue state is a revisioned projection of the durable Rust engine.
     useEffect(() => {
-        if (isAndroidPlatform) return;
+        if (isMobilePlatform) return;
         let disposed = false;
         let unlisten: UnlistenFn | undefined;
         const accept = (
@@ -196,9 +197,9 @@ export function useFileDownload(
 
     // Load saved queue on mount
     useEffect(() => {
-        if (!store || initialized || initializingRef.current || (!isAndroidPlatform && !ownerId)) return;
+        if (!store || initialized || initializingRef.current || (!isMobilePlatform && !ownerId)) return;
         initializingRef.current = true;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void store.get<DownloadItem[]>('downloadQueue').then(async saved => {
                 const pending = saved ? restoreDownloadQueue(saved, false) : [];
                 const prepared: DownloadItem[] = [];
@@ -233,7 +234,7 @@ export function useFileDownload(
         }
         store.get<DownloadItem[]>('downloadQueue').then((saved) => {
             if (saved && saved.length > 0) {
-                const pending = restoreDownloadQueue(saved, isAndroidPlatform);
+                const pending = restoreDownloadQueue(saved, isMobilePlatform);
                 if (pending.length > 0) {
                     setDownloadQueue(previous => [
                         ...pending.filter(item => !previous.some(existing => existing.id === item.id)),
@@ -253,9 +254,9 @@ export function useFileDownload(
 
     // Save queue when it changes (only pending items)
     useEffect(() => {
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         if (!store || !initialized) return;
-        const pending = serializeDownloadQueue(downloadQueue, isAndroidPlatform);
+        const pending = serializeDownloadQueue(downloadQueue, isMobilePlatform);
         persistenceChainRef.current = persistenceChainRef.current
             .catch(() => undefined)
             .then(async () => {
@@ -270,7 +271,7 @@ export function useFileDownload(
     }, [store, downloadQueue, initialized]);
 
     useEffect(() => {
-        if (!isAndroidPlatform || !initialized) return;
+        if (!isMobilePlatform || !initialized) return;
         const activeStatuses: DownloadItem['status'][] = ['downloading', 'decrypting', 'verifying'];
         if (!androidNetworkAvailable) {
             setDownloadQueue(queue => {
@@ -298,15 +299,15 @@ export function useFileDownload(
 
     // Process up to maxConcurrentDownloads in parallel
     useEffect(() => {
-        if (!isAndroidPlatform) return;
-        if (isAndroidPlatform && !androidNetworkAvailable) return;
-        if (isAndroidPlatform && (!store || !initialized)) return;
+        if (!isMobilePlatform) return;
+        if (isMobilePlatform && !androidNetworkAvailable) return;
+        if (isMobilePlatform && (!store || !initialized)) return;
         const maxConcurrent = settings.maxConcurrentDownloads || 1;
         const available = maxConcurrent - activeCountRef.current;
         if (available <= 0) return;
         const pendingItems = downloadQueue.filter(i => ownsItem(i) && i.status === 'pending').slice(0, available);
         for (const item of pendingItems) {
-            if (!isAndroidPlatform) {
+            if (!isMobilePlatform) {
                 void processItem(item);
                 continue;
             }
@@ -335,7 +336,7 @@ export function useFileDownload(
     const enqueueDownloadItems = async (items: DownloadItem[]) => {
         if (items.length === 0) return;
         if (!isCurrent() || items.some(item => !ownsItem(item))) throw new Error("ACCOUNT_CHANGED");
-        if (isAndroidPlatform) {
+        if (isMobilePlatform) {
             setDownloadQueue(previous => isCurrent() ? [...previous, ...items] : previous);
             return;
         }
@@ -477,8 +478,9 @@ export function useFileDownload(
             let savePath: string | null = item.savePath || null;
             let selectedSavePathNow = false;
             if (!savePath) {
-                if (isAndroidPlatform) {
-                    savePath = item.filename;
+                if (isMobilePlatform) {
+                    // Android publishes the name to Downloads; iOS saves into Documents, shown in the Files app.
+                    savePath = isAndroidPlatform ? item.filename : await join(await documentDir(), item.filename);
                 } else {
                     savePath = await pickWithFallback(
                         () => save({ defaultPath: item.filename }),
@@ -496,7 +498,7 @@ export function useFileDownload(
                 }
             }
 
-            if (!isAndroidPlatform && selectedSavePathNow && savePath) {
+            if (!isMobilePlatform && selectedSavePathNow && savePath) {
                 const accepted = await confirm({
                     title: i18n.t('transfer_copy.confirm_download'),
                     message: i18n.t('transfer_copy.selection_summary',{count:1,size:formatBytes(item.totalBytes||0),destination:directoryFromPath(savePath)}),
@@ -541,13 +543,13 @@ export function useFileDownload(
                 setDownloadQueue(q => q.map(i => i.id === item.id ? { ...i, status: 'success', progress: 100 } : i));
                 triggerHaptic('success');
                 announceSupporterValueMoment('download_completed');
-                toast.success(i18n.t('transfer_copy.downloaded',{name:item.filename}), !isAndroidPlatform && savePath ? {
+                toast.success(i18n.t('transfer_copy.downloaded',{name:item.filename}), !isMobilePlatform && savePath ? {
                     action: {
                         label: i18n.t('common.show_in_folder'),
                         onClick: () => { void revealItemInDir(savePath as string); },
                     },
                 } : undefined);
-                if (!isAndroidPlatform && !webDavTipShownRef.current) {
+                if (!isMobilePlatform && !webDavTipShownRef.current) {
                     webDavTipShownRef.current = true;
                     updateSetting('downloadWebdavTipSeen', true);
                     window.setTimeout(() => toast.info(i18n.t('transfer_copy.download_tip'), {
@@ -587,7 +589,7 @@ export function useFileDownload(
                         error: errMsg,
                     } : i));
                     toast.warning(t('settings.encryption_mode_passphrase'));
-                } else if (isAndroidPlatform && isTransientNetworkError(errMsg)) {
+                } else if (isMobilePlatform && isTransientNetworkError(errMsg)) {
                     setDownloadQueue(q => q.map(i => i.id === item.id ? {
                         ...i,
                         status: 'waiting_for_network',
@@ -619,7 +621,7 @@ export function useFileDownload(
         const actionOwnerId = ownerId;
         const cleanName = sanitizeFilename(filename);
         let savePath: string | undefined;
-        if (!isAndroidPlatform && lastDownloadDirectoryRef.current) {
+        if (!isMobilePlatform && lastDownloadDirectoryRef.current) {
             const destination = lastDownloadDirectoryRef.current;
             const accepted = await confirm({
                 title: i18n.t('transfer_copy.download_file'),
@@ -630,7 +632,7 @@ export function useFileDownload(
             });
             if (accepted) savePath = joinPath(destination, cleanName);
         }
-        if (!isAndroidPlatform && !savePath) {
+        if (!isMobilePlatform && !savePath) {
             const selected = await pickWithFallback(
                 () => save({ defaultPath: cleanName }),
                 () => queueDownload(messageId, filename, folderId, fileSize),
@@ -648,13 +650,13 @@ export function useFileDownload(
             lastDownloadDirectoryRef.current = directoryFromPath(selected);
         }
         if (!isCurrent() || ownerRef.current !== actionOwnerId) throw new Error("ACCOUNT_CHANGED");
-        const collisionPolicy = !isAndroidPlatform ? await chooseDownloadCollision() : 'keep_both';
+        const collisionPolicy = !isMobilePlatform ? await chooseDownloadCollision() : 'keep_both';
         if (!collisionPolicy) return;
         if (!isCurrent() || ownerRef.current !== actionOwnerId) throw new Error("ACCOUNT_CHANGED");
-        const credential = !isAndroidPlatform
+        const credential = !isMobilePlatform
             ? await prepareDesktopCredential(messageId, folderId)
             : undefined;
-        if (!isAndroidPlatform && !credential) return;
+        if (!isMobilePlatform && !credential) return;
         const newItem: DownloadItem = {
             id: crypto.randomUUID(),
             ownerId: actionOwnerId,
@@ -677,7 +679,7 @@ export function useFileDownload(
         // On Android, skip the directory picker — the Rust backend handles saving
         // to public Downloads via MediaStore. Don't set savePath so processItem
         // falls through to item.filename.
-        if (isAndroidPlatform) {
+        if (isMobilePlatform) {
             const newItems: DownloadItem[] = files.map(file => ({
                 id: crypto.randomUUID(),
                 ownerId: actionOwnerId,
@@ -770,7 +772,7 @@ export function useFileDownload(
 
     const clearFinished = () => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void clearTerminalTransfers('download', true, ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             return;
         }
@@ -779,7 +781,7 @@ export function useFileDownload(
 
     const cancelAll = () => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferBulkAction('cancel', 'download', ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             toast.info(i18n.t('transfer_copy.downloads_cancelled'));
             return;
@@ -800,7 +802,7 @@ export function useFileDownload(
 
     const pauseAll = () => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferBulkAction('pause', 'download', ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             toast.info(i18n.t('transfer_copy.downloads_paused'));
             return;
@@ -821,7 +823,7 @@ export function useFileDownload(
 
     const resumeAll = () => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferBulkAction('resume', 'download', ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             toast.info(i18n.t('transfer_copy.downloads_resumed'));
             return;
@@ -834,7 +836,7 @@ export function useFileDownload(
 
     const cancelItem = (id: string) => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             void transferItemAction('cancel', id, ownerId).catch(error => { if (isCurrent()) toast.error(userFacingError(error, t)); });
             return;
         }
@@ -855,7 +857,7 @@ export function useFileDownload(
     const retryItem = async (id: string) => {
         if (!isCurrent()) return;
         if (cancelledRef.current.has(id)) return;
-        if (!isAndroidPlatform) {
+        if (!isMobilePlatform) {
             const item = downloadQueue.find(candidate => ownsItem(candidate) && candidate.id === id);
             if (!item) return;
             if (item.status === 'waiting_for_unlock') {
@@ -879,7 +881,7 @@ export function useFileDownload(
 
     const pauseItem = (id: string) => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         const item = downloadQueueRef.current.find(candidate => ownsItem(candidate) && candidate.id === id);
         if (!item || !['pending', 'cooldown', 'waiting_for_network', 'downloading', 'decrypting', 'verifying'].includes(item.status)) return;
         if (['downloading', 'decrypting', 'verifying'].includes(item.status)) {
@@ -893,7 +895,7 @@ export function useFileDownload(
 
     const resumeItem = (id: string) => {
         if (!isCurrent()) return;
-        if (!isAndroidPlatform) return;
+        if (!isMobilePlatform) return;
         setDownloadQueue(queue => queue.map(item => ownsItem(item) && item.id === id && item.status === 'paused'
             ? { ...item, status: androidNetworkAvailableRef.current ? 'pending' : 'waiting_for_network', error: androidNetworkAvailableRef.current ? undefined : androidWaitingReason }
             : item));

@@ -782,6 +782,38 @@ select:is(.app-select, .settings-select):focus-visible {
   .mobile-tab-space {
     padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
   }
+  [data-testid="transfer-center"] {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+  .transfer-fab {
+    position: fixed;
+    inset-inline-end: 1rem;
+    z-index: 50;
+    display: flex;
+    width: 3.25rem;
+    height: 3.25rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-app-surface) 80%, transparent);
+    color: var(--color-app-accent);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+  .transfer-fab-badge {
+    position: absolute;
+    top: -0.125rem;
+    inset-inline-end: -0.125rem;
+    min-width: 1.25rem;
+    border-radius: 9999px;
+    background: var(--color-app-accent);
+    padding: 0 0.3rem;
+    color: var(--color-app-accent-contrast);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    text-align: center;
+  }
   /* Channels tab: a full-screen inset list, like an iOS table. */
   .mobile-channels {
     position: fixed;
