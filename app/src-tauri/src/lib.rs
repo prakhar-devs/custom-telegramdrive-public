@@ -989,6 +989,9 @@ pub fn run() {
         return;
     }
     app_log::init();
+    // ring and aws-lc are both linked, so rustls has no default; Tauri's iOS dev proxy (reqwest 0.13) panics without one.
+    #[cfg(target_os = "ios")]
+    let _ = rustls::crypto::ring::default_provider().install_default();
 
     let stream_token = commands::streaming::StreamToken::from(generate_stream_token());
 

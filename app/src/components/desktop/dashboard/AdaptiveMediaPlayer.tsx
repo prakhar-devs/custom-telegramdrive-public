@@ -1125,7 +1125,7 @@ export function AdaptiveMediaPlayer({
 
                     {/* Quality and diagnostics stay anchored to the video stage. */}
                     {(displayPhase === 'playing' || displayPhase === 'ready') && (
-                        <div className={`absolute ${isFullscreen ? 'bottom-16 left-4' : 'top-3 end-3'} z-20 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center justify-end gap-2`}>
+                        <div className={`viewer-quality-badges absolute ${isFullscreen ? 'bottom-16 left-4' : 'top-3 end-3'} z-20 flex max-w-[calc(100%_-_1.5rem)] flex-wrap items-center justify-end gap-2`}>
                             {/* Quality / mode badge */}
                             <div className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm border border-white/10 text-xs font-medium text-white/90 shadow-lg pointer-events-none">
                                 {isHlsMode && hlsQuality ? qualityLabel(hlsQuality, i18n.t('settings.original')) : `${qualityLabel(effectiveQuality, i18n.t('settings.original'))}${measuredKbps > 0 && effectiveQuality !== 'original' ? ` · ${(measuredKbps / 1000).toFixed(0)}k` : ''}`}
@@ -1255,6 +1255,7 @@ export function AdaptiveMediaPlayer({
 
                     {/* Mode indicator + Quality selector */}
                     <div className="flex items-center gap-2">
+                        {file.sizeStr && <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-white/60">{file.sizeStr}</span>}
                         {/* Playback mode badge */}
                         <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${
                             isHlsMode

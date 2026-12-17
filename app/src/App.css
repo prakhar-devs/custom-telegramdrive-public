@@ -738,6 +738,271 @@ select:is(.app-select, .settings-select):focus-visible {
   padding: 0.75rem 0.25rem 0;
 }
 
+/* iPhone tab bar: a translucent bar of five destinations, like iOS apps.
+   Hidden everywhere else, so desktop and narrow desktop windows are unchanged. */
+.mobile-tab-bar {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+  .mobile-tab-bar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 0.375rem 0.25rem max(0.375rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-app-border-subtle);
+    background: color-mix(in srgb, var(--color-app-surface) 78%, transparent);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+  }
+  .mobile-tab-bar > button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1875rem;
+    min-height: 2.75rem;
+    color: var(--color-app-text-secondary);
+    font-size: 0.625rem;
+    font-weight: 500;
+  }
+  .mobile-tab-bar > button:active {
+    transform: scale(0.94);
+  }
+  .mobile-tab-bar > button[aria-current="page"] {
+    color: var(--color-app-accent);
+  }
+  .mobile-tab-bar svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  /* Content scrolls clear of the bar. */
+  .mobile-tab-space {
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+  /* Channels tab: a full-screen inset list, like an iOS table. */
+  .mobile-channels {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    overflow-y: auto;
+    background: var(--color-app-canvas);
+    padding: calc(env(safe-area-inset-top) + 1rem) 1rem calc(4.5rem + env(safe-area-inset-bottom));
+  }
+  .mobile-channels > button {
+    display: flex;
+    width: 100%;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0 0.75rem;
+    background: var(--color-app-surface);
+    border-bottom: 1px solid var(--color-app-border-subtle);
+    color: var(--color-app-text);
+  }
+  .mobile-channels > button:nth-child(2) { border-radius: 0.75rem 0.75rem 0 0; }
+  .mobile-channels > button:last-child { border: 0; border-radius: 0 0 0.75rem 0.75rem; }
+  .mobile-channels > button:active { background: var(--color-app-surface-raised); }
+  .mobile-channels > button[aria-current] { color: var(--color-app-accent); }
+  .mobile-channels svg { width: 1.125rem; height: 1.125rem; flex-shrink: 0; color: var(--color-app-text-secondary); }
+
+  /* Channels list: large title over one inset group, rows with a tinted icon tile. */
+  .mobile-channels h2 {
+    font-size: 2.125rem;
+    line-height: 2.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .mobile-channels > button {
+    min-height: 3.25rem;
+    font-size: 1.0625rem;
+  }
+  .mobile-channels > button > svg:first-child {
+    width: 1.875rem;
+    height: 1.875rem;
+    padding: 0.375rem;
+    border-radius: 0.5rem;
+    background: var(--color-app-accent);
+    color: #fff;
+  }
+  .mobile-channels > button > svg:last-child {
+    width: 1rem;
+    height: 1rem;
+    color: var(--color-app-text-tertiary);
+  }
+
+  /* Channel header: pill search beside equal round controls, then a large title. */
+  .topbar-main {
+    gap: 0.5rem;
+    padding-inline: 1rem;
+  }
+  .topbar-main label {
+    height: 2.25rem;
+    border-radius: 999px;
+    border-color: transparent;
+  }
+  .topbar-main .search-filter-trigger,
+  .topbar-main > div:last-child > button,
+  .topbar-main > div:last-child > div > button {
+    width: 2.25rem;
+    min-width: 0;
+    height: 2.25rem;
+    padding: 0;
+    border-radius: 999px;
+    border-color: transparent;
+  }
+  .topbar-title {
+    padding: 0.75rem 1rem;
+  }
+  .topbar-title h1 {
+    font-size: 1.75rem;
+    line-height: 2.125rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .topbar-filters {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .topbar-filters > button {
+    height: 2rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .topbar-filters > [role="group"] {
+    margin-inline-start: auto;
+    border-radius: 999px;
+  }
+  .topbar-filters > [role="group"] button,
+  .topbar-filters > div > button {
+    border-radius: 999px;
+  }
+
+  /* Selection circles appear only in selection mode (menu Select or press and hold). */
+  [data-testid="file-explorer"]:not(.selecting) .file-card-select {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .file-card-container {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Photo preview, like Photos: edge-to-edge image, close below the status bar,
+     ‹ name › along the bottom. Pinch and double-tap replace the zoom toolbar. */
+  .viewer-overlay:has(.photo-viewer) {
+    padding: 0;
+  }
+  .photo-viewer .image-viewer-toolbar {
+    display: none;
+  }
+  .photo-stage {
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8.5rem);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .photo-close,
+  .photo-viewer > .viewer-navigation {
+    position: fixed;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+    translate: none;
+    backdrop-filter: blur(20px);
+  }
+  .photo-close {
+    top: calc(env(safe-area-inset-top) + 0.5rem);
+    inset-inline-end: 1rem;
+  }
+  .photo-viewer > .viewer-navigation {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  }
+  .photo-viewer > .viewer-navigation:first-child {
+    inset-inline-start: 1rem;
+  }
+  .photo-viewer > .viewer-navigation:nth-child(2) {
+    inset-inline-end: 1rem;
+  }
+  .photo-caption {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom) + 1.25rem);
+    max-width: calc(100vw - 9rem);
+    border-radius: 999px;
+  }
+
+  /* Settings: one vertical scroll; categories become a swipeable pill row. */
+  .settings-navigation {
+    max-height: none;
+    overflow: visible;
+    padding: 0.5rem 0;
+  }
+  .settings-navigation > nav {
+    display: flex;
+    gap: 0.375rem;
+    overflow-x: auto;
+    padding: 0 0.75rem;
+    scrollbar-width: none;
+  }
+  .settings-navigation > nav > div { display: contents; }
+  .settings-navigation > nav > div > :not(button) { display: none; }
+  .settings-navigation > nav button {
+    width: auto;
+    flex-shrink: 0;
+    margin: 0;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+}
+
+
+/* iPhone player: iOS draws play, scrubbing, ±10s, AirPlay, speed and fullscreen
+   on the video itself, so drop our duplicates and the keyboard hints.
+   The buffered-progress line stays: iOS doesn't show how much is preloaded. */
+@media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+  .media-viewer-shortcuts,
+  .viewer-quality-badges,
+  .media-viewer-shell > .viewer-toolbar > .viewer-control:first-child,
+  .playback-controls-row > .playback-control-group:first-child,
+  .playback-volume {
+    display: none;
+  }
+
+  /* One top bar, like Photos: previous/next on the left, close on the right. */
+  .media-viewer-shell > .viewer-toolbar {
+    border-radius: 999px;
+  }
+  .media-viewer-shell > .viewer-toolbar > .viewer-control {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 999px;
+  }
+  .media-viewer-shell > .viewer-navigation {
+    top: 0;
+    translate: none;
+    z-index: 31;
+    width: 2.875rem;
+    height: 2.875rem;
+    border-radius: 999px;
+  }
+  .media-viewer-shell > .viewer-navigation:nth-of-type(2) {
+    inset-inline: 3.375rem auto;
+  }
+
+  /* Room for portrait clips instead of a 16:9 letterbox. */
+  .media-viewer-stage {
+    aspect-ratio: auto;
+    height: min(62dvh, 140vw);
+    max-height: none;
+    border-radius: 1.25rem;
+  }
+}
+
 .media-viewer-shortcuts {
   flex-shrink: 0;
   gap: 0.5rem 1rem;
@@ -1227,9 +1492,15 @@ select:is(.app-select, .settings-select):focus-visible {
 }
 
 @media (hover: none) {
-  .file-card-actions,
   .file-card-select,
   .sidebar-item-more {
     opacity: 1;
+  }
+  /* Phones: tidy tiles; file actions live behind the one menu button. */
+  .file-card-actions {
+    display: none;
+  }
+  .file-card-more {
+    display: flex;
   }
 }

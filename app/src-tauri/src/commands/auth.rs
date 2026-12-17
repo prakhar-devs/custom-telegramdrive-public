@@ -51,11 +51,7 @@ fn open_client_session(root: &std::path::Path) -> sqlite::Result<Arc<SqliteSessi
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let path = crate::profiles::active_session_path(root).map_err(|message| sqlite::Error {
-            code: None,
-            message: Some(message),
-        })?;
-        SqliteSession::open(path).map(Arc::new)
+        crate::workspace::open_session(root)
     }
 }
 

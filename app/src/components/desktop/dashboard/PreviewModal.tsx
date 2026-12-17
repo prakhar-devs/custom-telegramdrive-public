@@ -464,7 +464,7 @@ export function PreviewModal({
 
     return (
         <div ref={viewerRef} role="dialog" aria-modal="true" aria-label={sanitizeDisplayName(file.name)} className="viewer-overlay fixed inset-0 z-[150] flex items-center justify-center p-4" onClick={onClose}>
-            <div className="relative flex max-h-screen w-full max-w-5xl flex-col items-center justify-center" onClick={(event) => event.stopPropagation()}>
+            <div className="photo-viewer relative flex max-h-screen w-full max-w-5xl flex-col items-center justify-center" onClick={(event) => event.stopPropagation()}>
                 <button
                     onClick={onPrev}
                     disabled={!onPrev}
@@ -487,7 +487,7 @@ export function PreviewModal({
 
                 <button
                     onClick={onClose}
-                    className="viewer-control absolute -top-10 end-0 z-20 border border-white/10 bg-black/55"
+                    className="photo-close viewer-control absolute -top-10 end-0 z-20 border border-white/10 bg-black/55"
                     title={i18n.t("common.close")}
                     aria-label={i18n.t('viewer.close_preview')}
                 >
@@ -504,7 +504,7 @@ export function PreviewModal({
                 {!error && imagePreview && (
                     <div
                         ref={imageViewportRef}
-                        className={`viewer-panel relative flex h-[85vh] w-full items-center justify-center ${imageTransform.zoom > 1 ? (imageInteracting ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'}`}
+                        className={`photo-stage viewer-panel relative flex h-[85vh] w-full items-center justify-center ${imageTransform.zoom > 1 ? (imageInteracting ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'}`}
                         style={{ touchAction: 'none', overscrollBehavior: 'contain' }}
                         onWheel={handleImageWheel}
                         onPointerDown={handleImagePointerDown}
@@ -653,7 +653,7 @@ export function PreviewModal({
                     }}>{t('viewer.open_external')}</button>
                     {onDownload && <button type="button" className="viewer-control" onClick={onDownload}>{t('files.download')}</button>}
                 </div>}
-                <div className="viewer-toolbar absolute -bottom-11 max-w-[min(80vw,40rem)] px-3 py-1.5 text-metadata text-white/70">
+                <div className="photo-caption viewer-toolbar absolute -bottom-11 max-w-[min(80vw,40rem)] px-3 py-1.5 text-metadata text-white/70">
                     <span className="min-w-0 truncate" title={sanitizeDisplayName(file.name)}><bdi dir="auto">{sanitizeDisplayName(file.name)}</bdi></span>
                     {typeof currentIndex === 'number' && typeof totalItems === 'number' && totalItems > 0 && (
                         <span className="ms-2 shrink-0 tabular-nums text-white/45">{currentIndex + 1}/{totalItems}</span>
