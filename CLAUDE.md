@@ -89,3 +89,10 @@ Short reference for agents working in this fork. Always follow `AGENTS.md` (E2E-
   - **Tight budgets:** `MediaPlayer.tsx` chunk is at `249925 / 250000` bytes and `total CSS` is at `139940 / 140000` bytes—keep additions minimal.
 - **Verify after every Rust edit:** `cd app/src-tauri && cargo check`
 - **Build macOS DMG:** `cd app && npm run tauri build -- --bundles dmg` (stop `tauri dev` first).
+- **Build the iPhone IPA (always this way):** a release build made by the GitHub workflow "iOS unsigned IPA" (`.github/workflows/ios-unsigned.yml`) on the `public` repo (`prakhar-devs/custom-telegramdrive-public`). It runs on **Apple Silicon `runs-on: macos-15`**; keep it there, never Intel or `macos-latest`. Steps:
+  1. Merge to `main`.
+  2. Start it with `gh workflow run ios-unsigned.yml -R prakhar-devs/custom-telegramdrive-public --ref main`.
+  3. Download the `TelegramDrive-unsigned-ipa` artifact with `gh run download`.
+  4. Sideload the unsigned `.ipa` with Sideloadly.
+
+  Don't build release IPAs locally: the local Xcode 27 drops the Tauri plugins' `init_plugin_*` symbols in release links. Local `--debug` builds are only for simulator testing.
