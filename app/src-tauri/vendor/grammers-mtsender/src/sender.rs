@@ -45,6 +45,7 @@ const LEADING_BUFFER_SPACE: usize = mtp::MAX_TRANSPORT_HEADER_LEN
 
 /// Every how often are pings sent?
 const PING_DELAY: Duration = Duration::from_secs(60);
+const DEAD_CONNECTION_GRACE: Duration = Duration::from_secs(30);
 
 /// After how many seconds should the server close the connection when we send a ping?
 ///
@@ -81,6 +82,8 @@ pub struct Sender<T: Transport, M: Mtp> {
     addr: ServerAddr,
     requests: Vec<Request>,
     next_ping: Instant,
+    /// Last time any bytes arrived; a pong is expected after every ping.
+    last_read: Instant,
 
     // Transport-level buffers and positions
     read_buffer: Vec<u8>,
@@ -130,6 +133,7 @@ impl<T: Transport, M: Mtp> Sender<T, M> {
             addr,
             requests: vec![],
             next_ping: Instant::now() + PING_DELAY,
+            last_read: Instant::now(),
 
             read_buffer: vec![0; MAXIMUM_DATA],
             read_tail: 0,
@@ -214,8 +218,17 @@ impl<T: Transport, M: Mtp> Sender<T, M> {
                 })
             }
             _ = sleep => {
-                self.on_ping_timeout();
-                Ok(Vec::new())
+                // A socket the OS silently froze (e.g. iOS backgrounding) never errors;
+                // no bytes, not even the previous pong, since the last ping means it is dead.
+                if self.last_read.elapsed() > PING_DELAY + DEAD_CONNECTION_GRACE {
+                    Err(ReadError::Io(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "no response to keepalive ping",
+                    )))
+                } else {
+                    self.on_ping_timeout();
+                    Ok(Vec::new())
+                }
             }
         };
 
@@ -289,6 +302,7 @@ impl<T: Transport, M: Mtp> Sender<T, M> {
         }
 
         self.read_tail += n;
+        self.last_read = Instant::now();
         trace!("read {} bytes from the network", n);
         trace!("trying to unpack buffer of {} bytes...", self.read_tail);
 
@@ -621,6 +635,7 @@ pub async fn generate_auth_key<T: Transport>(
             .finish(auth_key),
         requests: sender.requests,
         next_ping: Instant::now() + PING_DELAY,
+        last_read: Instant::now(),
         read_buffer: sender.read_buffer,
         read_tail: sender.read_tail,
         write_buffer: sender.write_buffer,
