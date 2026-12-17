@@ -9,6 +9,7 @@ import type { DownloadItem, QueueItem, TelegramFolder } from '../../../types';
 import { formatBytes } from '../../../utils';
 import { Badge, Button, IconButton, Progress } from '../../ui';
 import { stopControlShortcuts } from './useTopBarController';
+import { IS_PHONE } from './FileCard';
 
 interface TransferCenterProps {
   openRequest?: number;
@@ -253,7 +254,8 @@ export function TransferCenter({
   onRetryDownload,
 }: TransferCenterProps) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(true);
+  // Phones start as a corner icon; the panel opens on tap.
+  const [expanded, setExpanded] = useState(!IS_PHONE);
   const [sortOrder, setSortOrder] = useState<TransferSortOrder>('oldest');
   const sortedUploads = useMemo(() => sortTransfers(uploads, sortOrder), [uploads, sortOrder]);
   const sortedDownloads = useMemo(() => sortTransfers(downloads, sortOrder), [downloads, sortOrder]);
@@ -288,6 +290,15 @@ export function TransferCenter({
   ] as const;
   const summary = counts.filter(([, count]) => count > 0).map(([label, count]) => `${label}: ${count}`).join(' · ')
     + (aggregateSpeed > 0 ? ` · ${formatBytes(aggregateSpeed)}/s` : '');
+
+  if (IS_PHONE && !expanded) {
+    return (
+      <button type="button" data-testid="transfer-center" onClick={() => setExpanded(true)} aria-label={`${t('files.open')} ${t('common.transfers')}: ${summary}`} className="transfer-fab">
+        {allComplete ? <CheckCircle2 className="h-6 w-6 text-app-success" aria-hidden="true" /> : <UploadCloud className="h-6 w-6" aria-hidden="true" />}
+        {activeCount + attentionCount > 0 && <span className="transfer-fab-badge">{activeCount + attentionCount}</span>}
+      </button>
+    );
+  }
 
   return (
     <aside data-testid="transfer-center" data-ui-motion onKeyDown={stopControlShortcuts} className={`quiet-raised ui-enter fixed bottom-[max(1rem,env(safe-area-inset-bottom))] end-4 z-50 flex max-h-[min(560px,calc(100dvh-12rem))] flex-col overflow-hidden ${expanded ? 'w-[min(600px,calc(100vw-2rem))]' : 'w-[min(360px,calc(100vw-2rem))]'}`} aria-label={t('activity.title')}>

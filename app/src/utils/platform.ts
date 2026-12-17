@@ -9,6 +9,15 @@ export const isAndroidPlatform = ((): boolean => {
   }
 })();
 
+// Android and iOS have no desktop transfer engine; the frontend runs their upload queue.
+export const isMobilePlatform = ((): boolean => {
+  try {
+    return osType() === 'android' || osType() === 'ios';
+  } catch {
+    return isAndroidPlatform;
+  }
+})();
+
 export function isWindowsPlatform(): boolean {
   try {
     return osType() === 'windows';
