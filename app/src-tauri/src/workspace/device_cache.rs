@@ -393,7 +393,7 @@ pub fn available_bytes(directory: &Path) -> Result<u64> {
     u64::try_from(available).map_err(|_| "Unable to read available device storage".into())
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
 pub fn available_bytes(directory: &Path) -> Result<u64> {
     use std::{mem::MaybeUninit, os::fd::AsRawFd};
 
@@ -437,7 +437,7 @@ pub fn available_bytes(directory: &Path) -> Result<u64> {
     Ok(available)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux", windows)))]
 #[cfg(not(target_os = "android"))]
 pub fn available_bytes(directory: &Path) -> Result<u64> {
     let path = directory.canonicalize().map_err(|e| e.to_string())?;

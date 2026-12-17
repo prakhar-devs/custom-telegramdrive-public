@@ -48,6 +48,46 @@ struct RegisteredSession {
 static LIVE_SESSIONS: LazyLock<Mutex<HashMap<PathBuf, RegisteredSession>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// Mobile has no session registry: share one live connection so a reconnecting
+/// client or an owner check never opens a second, competing SQLite handle.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+static MOBILE_SESSION: std::sync::Mutex<
+    Option<(PathBuf, u64, std::sync::Weak<SqliteSession>)>,
+> = std::sync::Mutex::new(None);
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn live_mobile_session(path: &Path) -> Option<std::sync::Arc<SqliteSession>> {
+    let generation = LIFECYCLE.generation.load(Ordering::SeqCst);
+    MOBILE_SESSION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .filter(|(live, live_generation, _)| live == path && *live_generation == generation)
+        .and_then(|(_, _, session)| session.upgrade())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) fn open_session(root: &Path) -> sqlite::Result<std::sync::Arc<SqliteSession>> {
+    let path = crate::profiles::active_session_path(root).map_err(|message| sqlite::Error {
+        code: None,
+        message: Some(message),
+    })?;
+    let mut live = MOBILE_SESSION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let generation = LIFECYCLE.generation.load(Ordering::SeqCst);
+    if let Some(session) = live
+        .as_ref()
+        .filter(|(live_path, live_generation, _)| *live_path == path && *live_generation == generation)
+        .and_then(|(_, _, session)| session.upgrade())
+    {
+        return Ok(session);
+    }
+    let session = std::sync::Arc::new(SqliteSession::open(&path)?);
+    *live = Some((path, generation, std::sync::Arc::downgrade(&session)));
+    Ok(session)
+}
+
 /// Synthetic logins replace the whole session file. Serialize that fixture-only
 /// swap with fallback identity readers, whose SQLite handles deny replacement
 /// on Windows. This does not suspend accounts or close retained live sessions.
@@ -425,9 +465,17 @@ pub fn current_owner(root: &Path) -> Result<i64, String> {
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let session = SqliteSession::open(path)
-            .map_err(|_| "ACCOUNT_UNAVAILABLE: The saved account is temporarily unavailable")?;
-        match session.peer(PeerId::self_user()) {
+        let session = match live_mobile_session(&path) {
+            Some(session) => session,
+            None => std::sync::Arc::new(SqliteSession::open(path).map_err(|_| {
+                "ACCOUNT_UNAVAILABLE: The saved account is temporarily unavailable"
+            })?),
+        };
+        let peer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            session.peer(PeerId::self_user())
+        }))
+        .map_err(|_| "ACCOUNT_UNAVAILABLE: The saved account is temporarily unavailable")?;
+        match peer {
             Some(PeerInfo::User {
                 id,
                 is_self: Some(true),

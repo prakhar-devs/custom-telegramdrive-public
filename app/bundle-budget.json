@@ -2,7 +2,7 @@
   "maxInitialJavaScriptBytes": 513000,
   "maxJavaScriptChunkBytes": 550000,
   "maxTotalJavaScriptBytes": 3300000,
-  "maxTotalCssBytes": 140000,
+  "maxTotalCssBytes": 143000,
   "maxTotalLocaleDataBytes": 1991592,
   "maxLocaleDataBytes": 143312,
   "routeJavaScriptBudgets": {

@@ -28,6 +28,8 @@ pub use account::{current_owner, resume, suspend, AccountGuard};
 pub(crate) use account::{database_epoch, operation_account, with_operation_account};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) use account::{open_session, register_session, AuthenticationSession};
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) use account::open_session;
 use grammers_client::types::Peer;
 use serde::Deserialize;
 use store::{Collection, SavedSearch, Snapshot, Store};

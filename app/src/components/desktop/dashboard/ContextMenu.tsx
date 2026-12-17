@@ -1,7 +1,7 @@
 import { sanitizeDisplayName } from '../../../utils/displayName';
 import i18n from '../../../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Eye, HardDrive, Trash2, FolderOpen, Pencil, Play, FileText, Link, Copy, ArrowRightLeft, Star, Pin } from 'lucide-react';
+import { Eye, HardDrive, Trash2, FolderOpen, Pencil, Play, FileText, Link, Copy, ArrowRightLeft, Star, Pin, CheckCircle2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TelegramFile, TelegramFolder } from '../../../types';
 import { toast } from 'sonner';
@@ -23,9 +23,11 @@ interface ContextMenuProps {
     activeFolderId?: number | null;
     onToggleFavorite?: () => void;
     onTogglePinned?: () => void;
+    /** Phones only: enters selection mode with this file selected. */
+    onSelect?: () => void;
 }
 
-export function ContextMenu({ x, y, file, onClose, onDownload, onDelete, onPreview, onShare, onRename, onMove, folders, activeFolderId, onToggleFavorite, onTogglePinned }: ContextMenuProps) {
+export function ContextMenu({ x, y, file, onClose, onDownload, onDelete, onPreview, onShare, onRename, onMove, folders, activeFolderId, onToggleFavorite, onTogglePinned, onSelect }: ContextMenuProps) {
     const [adjustedPos, setAdjustedPos] = useState({ x, y });
     const menuRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
@@ -86,6 +88,13 @@ export function ContextMenu({ x, y, file, onClose, onDownload, onDelete, onPrevi
             <div className="px-2 py-1.5 text-xs text-telegram-subtext font-medium truncate max-w-[180px] border-b border-telegram-border mb-1">
                 <bdi dir="auto">{sanitizeDisplayName(file.name)}</bdi>
             </div>
+
+            {onSelect && (
+                <button type="button" onClick={onSelect} className="flex items-center gap-2 px-2 py-1.5 text-sm text-telegram-text hover:bg-telegram-hover rounded transition-colors text-left w-full">
+                    <CheckCircle2 className="w-4 h-4 text-telegram-primary" />
+                    {t('common.select', { defaultValue: 'Select' })}
+                </button>
+            )}
 
             {!actions.isFolder && (
                 <button onClick={onPreview} className="flex items-center gap-2 px-2 py-1.5 text-sm text-telegram-text hover:bg-telegram-hover rounded transition-colors text-left w-full">

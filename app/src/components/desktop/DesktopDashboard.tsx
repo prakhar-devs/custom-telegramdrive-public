@@ -30,11 +30,12 @@ import { formatBytes, isMediaFile, isPdfFile, isArchiveFile, isImageFile, copyTo
 import { Sidebar } from './dashboard/Sidebar';
 import { TopBar } from './dashboard/TopBar';
 import { FileExplorer, type SortDirection, type SortField } from './dashboard/FileExplorer';
+import { IS_PHONE } from './dashboard/FileCard';
 import { ExternalDropBlocker } from './dashboard/ExternalDropBlocker';
 import type { SettingsTab } from './dashboard/SettingsModal';
 import { LazyFeatureBoundary } from '../shared/LazyFeatureBoundary';
 import { SyncDashboard } from './sync/SyncDashboard';
-import { Files, Menu } from 'lucide-react';
+import { Bookmark, ChevronRight, Clock, Database, Files, Folder, Menu, Settings, Star, Tv } from 'lucide-react';
 
 // Hooks
 import { useTelegramConnection } from '../../hooks/useTelegramConnection';
@@ -79,6 +80,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     const [workspaceInitialTab, setWorkspaceInitialTab] = useState<WorkspaceHubTab>('library');
     const [workspaceInitialQuery, setWorkspaceInitialQuery] = useState('');
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+    const [mobileChannelsOpen, setMobileChannelsOpen] = useState(false);
     useEffect(() => {
         const organize = (event: Event) => setWorkspaceKeys((event as CustomEvent<{ keys: string[] }>).detail.keys);
         window.addEventListener(ORGANIZE_FILES_EVENT, organize);
@@ -488,10 +490,55 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         setSelectedIds([]);
     }, []);
 
+    // Phones: swipe right from the left edge goes back, like iOS. An open modal
+    // closes first (they all close on Escape); otherwise step back through the app.
+    const goBackRef = useRef(() => {});
+    goBackRef.current = () => {
+        if (document.querySelector('[aria-modal="true"]')) {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            return;
+        }
+        if (mobileChannelsOpen) setMobileChannelsOpen(false);
+        else if (mobileSidebarOpen) setMobileSidebarOpen(false);
+        else if (selectedIds.length > 0) clearSelection();
+        else if (activeSmartView === null) setMobileChannelsOpen(true);
+    };
+    useEffect(() => {
+        if (!IS_PHONE) return;
+        let start: { x: number; y: number } | null = null;
+        const onStart = (event: TouchEvent) => {
+            const touch = event.touches[0];
+            start = event.touches.length === 1 && touch.clientX < 24 ? { x: touch.clientX, y: touch.clientY } : null;
+        };
+        const onMove = (event: TouchEvent) => {
+            if (!start) return;
+            const touch = event.touches[0];
+            const dx = touch.clientX - start.x;
+            if (dx < 0 || Math.abs(touch.clientY - start.y) > 40) { start = null; return; }
+            if (dx < 72) return;
+            start = null;
+            goBackRef.current();
+        };
+        const onEnd = () => { start = null; };
+        window.addEventListener('touchstart', onStart, { passive: true });
+        window.addEventListener('touchmove', onMove, { passive: true });
+        window.addEventListener('touchend', onEnd, { passive: true });
+        return () => {
+            window.removeEventListener('touchstart', onStart);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onEnd);
+        };
+    }, []);
+
     const handleFileClick = (e: React.MouseEvent, file: TelegramFile, orderedFiles: TelegramFile[] = []) => {
         e.stopPropagation();
         const filesSource = orderedFiles.length > 0 ? orderedFiles : displayedFiles;
-        if (isCrossFolderView) {
+        // Phones: a tap opens the file; once something is selected, taps toggle selection.
+        if (IS_PHONE && selectedIds.length > 0) {
+            setSelectedIds(ids => ids.includes(file.id) ? ids.filter(i => i !== file.id) : [...ids, file.id]);
+            return;
+        }
+        if (isCrossFolderView || IS_PHONE) {
             clearSelection();
             if (file.type === 'folder') {
                 setActiveSmartView(null);
@@ -1060,7 +1107,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onMobileClose={() => setMobileSidebarOpen(false)}
             />
 
-            <section aria-label={currentViewName} className="flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
+            <section aria-label={currentViewName} className="mobile-tab-space flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
                 <div className="desktop-chrome-row !h-auto min-h-[calc(var(--metric-toolbar-desktop)+env(safe-area-inset-top,0px))] justify-between pt-[env(safe-area-inset-top)] md:!h-[var(--metric-toolbar-desktop)] md:min-h-[var(--metric-toolbar-desktop)] md:justify-end md:pt-0">
                     <button
                         type="button"
@@ -1152,6 +1199,53 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                     selectionDisabled={isCrossFolderView}
                 />
             </section>
+
+            {/* iPhone channel list, opened from the Channels tab. */}
+            {mobileChannelsOpen && (
+                <div className="mobile-channels" role="dialog" aria-label={t('common.channels', { defaultValue: 'Channels' })}>
+                    <h2 className="mb-3 px-1 text-2xl font-semibold text-app-text">{t('common.channels', { defaultValue: 'Channels' })}</h2>
+                    {[{ id: null, name: t('common.saved_messages') }, ...folders].map(channel => (
+                        <button
+                            key={channel.id ?? 'saved'}
+                            type="button"
+                            aria-current={activeSmartView === null && activeFolderId === channel.id ? 'page' : undefined}
+                            onClick={() => { setActiveSmartView(null); setActiveFolderId(channel.id); setMobileChannelsOpen(false); }}
+                        >
+                            {channel.id === null ? <Bookmark aria-hidden="true" /> : <Folder aria-hidden="true" />}
+                            <span className="min-w-0 flex-1 truncate text-start"><bdi dir="auto">{channel.name}</bdi></span>
+                            <ChevronRight aria-hidden="true" className="rtl:rotate-180" />
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {/* iPhone tab bar (CSS shows it only on touch phones). */}
+            <nav className="mobile-tab-bar">
+                {([
+                    ['recents', Clock, t('common.recents')],
+                    ['favorites', Star, t('common.favorites')],
+                    ['channels', Tv, t('common.channels', { defaultValue: 'Channels' })],
+                    ['offline', Database, t('settings.offline')],
+                    ['settings', Settings, t('common.settings')],
+                ] as const).map(([tab, Icon, label]) => {
+                    const active = mobileChannelsOpen ? tab === 'channels' : tab === 'channels' ? activeSmartView === null : activeSmartView === tab;
+                    return (
+                        <button
+                            key={tab}
+                            type="button"
+                            aria-current={active ? 'page' : undefined}
+                            onClick={() => {
+                                setMobileChannelsOpen(tab === 'channels');
+                                if (tab === 'settings') setShowSettings(true);
+                                else if (tab !== 'channels') setActiveSmartView(tab);
+                            }}
+                        >
+                            <Icon aria-hidden="true" />
+                            <span>{label}</span>
+                        </button>
+                    );
+                })}
+            </nav>
 
             {workspaceKeys !== null && <LazyFeatureBoundary><LazyWorkspaceHub folders={folders} initialKeys={workspaceKeys} initialTab={workspaceInitialTab} initialQuery={workspaceInitialQuery}
                 onClose={() => { setWorkspaceKeys(null); setGuideActionBusy(false); }}

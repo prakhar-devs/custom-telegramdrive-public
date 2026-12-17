@@ -1,8 +1,8 @@
 import { sanitizeDisplayName } from '../../../utils/displayName';
 import {useTranslation} from 'react-i18next';
 import { sourceFolder } from '../../../services/fileIdentity';
-import { useCallback, useState, useEffect, useSyncExternalStore } from 'react';
-import { Folder, Eye, Trash2, Link, Check } from 'lucide-react';
+import { useCallback, useRef, useState, useEffect, useSyncExternalStore } from 'react';
+import { Folder, Eye, Trash2, Link, Check, MoreHorizontal } from 'lucide-react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { TelegramFile } from '../../../types';
 import { forgetThumbnail, getCachedThumbnail, loadThumbnail, subscribeImageCache, imageCacheVersion } from '../../../services/imagePreviewCache';
@@ -31,6 +31,12 @@ interface FileCardProps {
     selectedIds?: number[];
     disableDrag?: boolean;
 }
+
+// Phones only (touch, small screen); PC layouts and clicks keep their own rules.
+export const IS_PHONE = typeof window !== 'undefined'
+    && window.matchMedia('(hover: none) and (pointer: coarse)').matches
+    && Math.min(window.screen.width, window.screen.height) < 640;
+const LONG_PRESS_MS = 450;
 
 // Check if file is an image or video that can have a thumbnail
 function hasThumbnail(file: TelegramFile): boolean {
@@ -126,9 +132,30 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
         };
     }, [file, sourceFolderId, isFolder, thumbnailVersion]);
 
+    // Phones: press and hold selects; the tap that ends the hold must not also open the file.
+    const longPress = useRef<{ timer?: number; x: number; y: number; fired: boolean }>({ x: 0, y: 0, fired: false });
+    const cancelLongPress = () => window.clearTimeout(longPress.current.timer);
+    const phoneTouch = IS_PHONE && onToggleSelection ? {
+        onTouchStart: (event: React.TouchEvent) => {
+            const touch = event.touches[0];
+            cancelLongPress();
+            longPress.current = { x: touch.clientX, y: touch.clientY, fired: false, timer: window.setTimeout(() => {
+                longPress.current.fired = true;
+                if (!isSelected) onToggleSelection();
+            }, LONG_PRESS_MS) };
+        },
+        onTouchMove: (event: React.TouchEvent) => {
+            const touch = event.touches[0];
+            if (Math.hypot(touch.clientX - longPress.current.x, touch.clientY - longPress.current.y) > 10) cancelLongPress();
+        },
+        onTouchEnd: cancelLongPress,
+        onTouchCancel: cancelLongPress,
+    } : {};
+
     return (
         <div
             ref={setNodeRef}
+            {...phoneTouch}
             className="file-card-container relative h-full min-w-0 overflow-hidden"
             style={{ opacity: isDragging ? 0.45 : undefined }}
             {...(!isFolder ? attributes : {})}
@@ -138,7 +165,10 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
             role="group"
             aria-label={name}
             onContextMenu={onContextMenu}
-            onClick={onClick}
+            onClick={(event) => {
+                if (longPress.current.fired) { longPress.current.fired = false; return; }
+                onClick?.(event);
+            }}
         >
             <div
                 className={`group relative h-full w-full min-w-0 cursor-pointer overflow-hidden rounded-container border transition-[border-color,background-color,box-shadow]
@@ -235,6 +265,12 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                         <Trash2 className="h-3.5 w-3.5" />
                     </button>
                 </div>
+                {/* Touch screens: one menu button instead of the hover action bar */}
+                {onContextMenu && (
+                    <button type="button" aria-label={i18n.t('common.action_name',{action:i18n.t('ui_copy.file_actions'),name})} onClick={(e) => { e.stopPropagation(); onContextMenu(e) }} className="file-card-more absolute end-2 top-2 z-10 hidden h-8 w-8 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md">
+                        <MoreHorizontal className="h-4 w-4" />
+                    </button>
+                )}
             </div>
         </div>
     )

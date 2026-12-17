@@ -4,7 +4,7 @@ import { Plus, ArrowUpDown, ArrowUp, ArrowDown, FolderUp } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../../context/SettingsContext';
-import { FileCard } from './FileCard';
+import { FileCard, IS_PHONE } from './FileCard';
 import { EmptyState } from './EmptyState';
 import { TelegramFile, TelegramFolder } from '../../../types';
 import { ContextMenu } from './ContextMenu';
@@ -51,7 +51,9 @@ interface FileExplorerProps {
 }
 
 
-function useGridColumns(containerRef: React.RefObject<HTMLDivElement | null>) {
+const PHONE_COLUMNS = 3;
+
+function useGridColumns(containerRef: React.RefObject<HTMLDivElement | null>, remeasureKey = 0) {
     const [columns, setColumns] = useState(4);
     const [containerWidth, setContainerWidth] = useState(800);
 
@@ -78,7 +80,7 @@ function useGridColumns(containerRef: React.RefObject<HTMLDivElement | null>) {
         const observer = new ResizeObserver(updateColumns);
         observer.observe(containerRef.current);
         return () => observer.disconnect();
-    }, [containerRef]);
+    }, [containerRef, remeasureKey]);
 
     return { columns, containerWidth };
 }
@@ -93,17 +95,19 @@ export function FileExplorer({
     const { settings } = useSettings();
 
     const parentRef = useRef<HTMLDivElement>(null);
-    const { columns: baseColumns, containerWidth } = useGridColumns(parentRef);
+    // The grid mounts after the loading state, so phones re-measure once it exists.
+    const gridMounted = !loading && !error && files.length > 0;
+    const { columns: baseColumns, containerWidth } = useGridColumns(parentRef, IS_PHONE && gridMounted ? 1 : 0);
 
     // Scale columns by cardScale: higher scale = fewer columns = larger cards.
     // Keep a compact protected footprint so 50–75% zoom can add columns while
     // long names, metadata, thumbnails, and actions remain clipped per card.
     const desiredColumns = Math.max(1, Math.round(baseColumns / cardScale));
     const safeColumns = Math.max(1, Math.floor((containerWidth + GRID_GAP) / (MIN_CARD_WIDTH + GRID_GAP)));
-    const columns = Math.min(desiredColumns, safeColumns);
+    const columns = IS_PHONE ? PHONE_COLUMNS : Math.min(desiredColumns, safeColumns);
 
     const cardWidth = (containerWidth - (GRID_GAP * (columns - 1))) / columns;
-    const cardHeight = Math.max(MIN_CARD_HEIGHT, cardWidth * 0.75); // 4:3 until the protected minimum
+    const cardHeight = IS_PHONE ? cardWidth : Math.max(MIN_CARD_HEIGHT, cardWidth * 0.75); // phones: square; else 4:3 until the protected minimum
 
     const handleContextMenu = useCallback((e: React.MouseEvent, file: TelegramFile) => {
         e.preventDefault();
@@ -237,7 +241,7 @@ export function FileExplorer({
         <div
             ref={parentRef}
             data-testid="file-explorer"
-            className="custom-scrollbar flex-1 overflow-auto p-3"
+            className={`custom-scrollbar flex-1 overflow-auto p-3${selectedIds.length ? ' selecting' : ''}`}
         >
             {syncProgress?.active && syncProgress.count > 0 && (
                 <div className="sticky top-0 z-10 mx-auto mb-3 flex w-fit items-center gap-2 rounded-full border border-app-accent/20 bg-app-surface-raised px-3 py-1.5 text-xs text-app-text-secondary shadow-lg" role="status" aria-live="polite">
@@ -426,6 +430,10 @@ export function FileExplorer({
                     } : undefined}
                     onMove={onFileMove ? () => {
                         onFileMove(contextMenu.file);
+                        setContextMenu(null);
+                    } : undefined}
+                    onSelect={IS_PHONE && !selectionDisabled ? () => {
+                        onToggleSelection(contextMenu.file.id);
                         setContextMenu(null);
                     } : undefined}
                     folders={folders}

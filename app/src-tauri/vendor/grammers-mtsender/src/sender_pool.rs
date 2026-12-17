@@ -213,7 +213,14 @@ impl SenderPoolRunner {
                 {
                     Some(connection) => connection,
                     None => {
-                        let sender = match self.connect_sender(&dc_option).await {
+                        // Requests to every DC queue behind this; an unbounded connect hangs them all.
+                        let connecting = tokio::time::timeout(
+                            std::time::Duration::from_secs(20),
+                            self.connect_sender(&dc_option),
+                        );
+                        let sender = match connecting.await.unwrap_or_else(|_| {
+                            Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "connect timed out").into())
+                        }) {
                             Ok(t) => t,
                             Err(e) => {
                                 let _ = tx.send(Err(e));

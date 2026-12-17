@@ -293,7 +293,8 @@ function NativeMediaPlayer({
 
                 {!isFullscreen && <div className="media-viewer-file-info w-full text-start">
                     <h3 className="truncate text-ui font-medium text-white" title={sanitizeDisplayName(file.name)}><bdi dir="auto">{sanitizeDisplayName(file.name)}</bdi></h3>
-                    <p className="text-metadata text-white/45">
+                    <p className="flex flex-wrap items-center gap-2 text-metadata text-white/45">
+                        {file.sizeStr && <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-white/60">{file.sizeStr}</span>}
                         {i18n.t(localPath ? 'playback.offline_source' : 'playback.remote_source')}
                         {typeof currentIndex === 'number' && typeof totalItems === 'number' && totalItems > 0 && (
                             <span className="ms-2">• {currentIndex + 1}/{totalItems}</span>

@@ -129,7 +129,7 @@ export function TopBar({
     return (
         <>
             <header
-                className="desktop-chrome-row quiet-toolbar sticky top-0 z-20 gap-2.5 px-3"
+                className="topbar-main desktop-chrome-row quiet-toolbar sticky top-0 z-20 gap-2.5 px-3"
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={stopControlShortcuts}
             >
@@ -202,7 +202,7 @@ export function TopBar({
                 </div>
             </header>
 
-            <section className="space-y-3 border-b border-app-border-subtle px-4 pb-3 pt-4 md:px-6" aria-label={t('common.files')} onKeyDown={stopControlShortcuts}>
+            <section className="topbar-title space-y-3 border-b border-app-border-subtle px-4 pb-3 pt-4 md:px-6" aria-label={t('common.files')} onKeyDown={stopControlShortcuts}>
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div className="min-w-0">
                         <h1 className="truncate text-xl font-semibold tracking-[-0.01em] text-app-text" title={currentFolderName}><bdi dir="auto">{currentFolderName}</bdi></h1>
@@ -211,7 +211,7 @@ export function TopBar({
                             <span className="ms-1" aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
                         </p>
                     </div>
-                    <div className="relative flex flex-wrap items-center gap-1.5" onKeyDown={onFilterKeyDown}>
+                    <div className="topbar-filters relative flex flex-wrap items-center gap-1.5" onKeyDown={onFilterKeyDown}>
                         <button type="button" onClick={() => onSearchFiltersChange(DEFAULT_SEARCH_FILTERS)} className={filterPill(!hasSearchFilters)} aria-pressed={!hasSearchFilters}>
                             {t('common.all')} {t('common.files')}
                         </button>
