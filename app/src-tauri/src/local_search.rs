@@ -464,7 +464,7 @@ pub(crate) fn relevant_metadata(sql: &str, args: &[sqlite::Value]) -> bool {
         let sqlite::Value::String(kind) = value else {
             return false;
         };
-        ["favorite", "pin", "collection", "search", "removal", "scan"].contains(&kind.as_str())
+        ["favorite", "pin", "collection", "search", "removal", "scan", "archived_channel"].contains(&kind.as_str())
     })
 }
 

@@ -841,6 +841,7 @@ pub async fn cmd_scan_folders(
     .await?;
 
     let mut folders = Vec::new();
+    let mut archived = Vec::new();
     let mut dialogs = client.iter_dialogs();
     let mut legacy_candidates = Vec::new();
     let dialog_stream = async_stream::try_stream! {
@@ -863,6 +864,10 @@ pub async fn cmd_scan_folders(
             match &dialog.peer {
                 Peer::Channel(c) => {
                     let id = c.raw.id;
+                    // Telegram's archive is chat folder 1.
+                    if matches!(&dialog.raw, tl::enums::Dialog::Dialog(d) if d.folder_id == Some(1)) {
+                        archived.push(id);
+                    }
 
                     let name = c.raw.title.clone();
                     let access_hash = c.raw.access_hash.unwrap_or(0);
@@ -992,5 +997,29 @@ pub async fn cmd_scan_folders(
     })
     .await?;
     crate::commands::search::verified_catalog(&catalog_account, &enriched)?;
+    let folder_ids: HashSet<i64> = enriched.iter().map(|folder| folder.id).collect();
+    archived.retain(|id| folder_ids.contains(id));
+    tokio::task::spawn_blocking(move || {
+        catalog_account.validate()?;
+        crate::workspace::store::Store::open(&catalog_account.root, catalog_account.owner)?
+            .set_archived_channels(&archived)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     Ok(enriched)
+}
+
+/// Channels archived in Telegram, as of the last folder scan.
+#[tauri::command]
+pub async fn cmd_get_archived_channels(
+    app: tauri::AppHandle,
+    owner_id: Option<String>,
+) -> Result<Vec<i64>, String> {
+    let account = file_mutation_account(&app, owner_id.as_deref())?;
+    tokio::task::spawn_blocking(move || {
+        account.validate()?;
+        crate::workspace::store::Store::open(&account.root, account.owner)?.archived_channels()
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

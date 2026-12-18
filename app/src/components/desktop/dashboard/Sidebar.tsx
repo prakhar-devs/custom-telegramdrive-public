@@ -1,6 +1,6 @@
 import { sanitizeDisplayName } from '../../../utils/displayName';
 import i18n from '../../../i18n';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useState } from 'react';
 import { HardDrive, Folder, Plus, RefreshCw, LogOut, ChevronLeft, ChevronRight, Settings2, Trash2, Check, X, Eye, EyeOff, Clock3, Star, Pin, FileWarning, CalendarClock, Copy, Database, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SidebarItem } from './SidebarItem';
@@ -171,11 +171,14 @@ export function Sidebar({
         setGroupColor("#3B82F6");
     };
 
-    const filteredFolders = folders.filter(folder => {
+    const groupFolders = folders.filter(folder => {
         if (settings.hideGroups || activeGroupId === 'all') return true;
         if (activeGroupId === null) return folder.group_id === null || folder.group_id === undefined;
         return folder.group_id === activeGroupId;
     });
+    // Archived channels go last, under their own heading.
+    const filteredFolders = [...groupFolders.filter(folder => !folder.archived), ...groupFolders.filter(folder => folder.archived)];
+    const firstArchivedId = filteredFolders.find(folder => folder.archived)?.id;
 
     const renderSmartViewButton = ([view, Icon, label]: readonly [SmartView, LucideIcon, string]) => (
         <button
@@ -411,8 +414,9 @@ export function Sidebar({
                         strategy={verticalListSortingStrategy}
                     >
                         {filteredFolders.map(folder => (
+                            <Fragment key={folder.id}>
+                            {folder.id === firstArchivedId && !isCollapsed && <div className="px-2.5 pb-1 pt-3 text-metadata font-medium text-app-text-secondary">{t('common.archived', { defaultValue: 'Archived' })}</div>}
                             <SidebarItem
-                                key={folder.id}
                                 icon={Folder}
                                 label={sanitizeDisplayName(folder.name)}
                                 active={activeFolderId === folder.id && !activeSmartView}
@@ -427,6 +431,7 @@ export function Sidebar({
                                 groups={groups}
                                 onAssignFolderToGroup={onAssignFolderToGroup}
                             />
+                            </Fragment>
                         ))}
                     </SortableContext>
                 </nav>

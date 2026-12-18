@@ -1530,6 +1530,7 @@ pub fn run() {
             #[cfg(desktop)]
             commands::cmd_remove_profile,
             commands::cmd_scan_folders,
+            commands::cmd_get_archived_channels,
             commands::cmd_search_global,
             commands::search::cmd_search_local,
             commands::search::cmd_search_saved,

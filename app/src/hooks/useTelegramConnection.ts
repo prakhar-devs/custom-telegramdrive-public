@@ -273,7 +273,9 @@ export function useTelegramConnection(onLogoutParent: () => void) {
             const ownerId = await refreshAccountId();
             if (!ownerId) return;
             const scannedSession = verifiedFolderSession.current;
-            const foundFolders = await invoke<TelegramFolder[]>('cmd_scan_folders', { ownerId });
+            const scannedFolders = await invoke<TelegramFolder[]>('cmd_scan_folders', { ownerId });
+            const archivedIds = await invoke<number[]>('cmd_get_archived_channels', { ownerId }).catch(() => [] as number[]);
+            const foundFolders = scannedFolders.map(folder => ({ ...folder, archived: archivedIds.includes(folder.id) }));
             if (verifiedFolderSession.current !== scannedSession) return;
             needsReconnectScan.current = false;
             setFolders(foundFolders);

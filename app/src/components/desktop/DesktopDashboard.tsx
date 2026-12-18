@@ -1,7 +1,7 @@
 import { sanitizeDisplayName } from '../../utils/displayName';
 import { clearImageMemoryCaches } from '../../services/imagePreviewCache';
 import { renameKind, sourceFolder } from '../../services/fileIdentity';
-import { lazy, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { Fragment, lazy, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { ORGANIZE_FILES_EVENT } from '../../services/workspace';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
@@ -1204,9 +1204,10 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             {mobileChannelsOpen && (
                 <div className="mobile-channels" role="dialog" aria-label={t('common.channels', { defaultValue: 'Channels' })}>
                     <h2 className="mb-3 px-1 text-2xl font-semibold text-app-text">{t('common.channels', { defaultValue: 'Channels' })}</h2>
-                    {[{ id: null, name: t('common.saved_messages') }, ...folders].map(channel => (
+                    {[{ id: null, name: t('common.saved_messages'), archived: false }, ...folders.filter(folder => !folder.archived), ...folders.filter(folder => folder.archived)].map((channel, index, list) => (
+                        <Fragment key={channel.id ?? 'saved'}>
+                        {channel.archived && !list[index - 1]?.archived && <h3 className="mb-1 mt-4 px-4 text-sm font-medium text-app-text-secondary">{t('common.archived', { defaultValue: 'Archived' })}</h3>}
                         <button
-                            key={channel.id ?? 'saved'}
                             type="button"
                             aria-current={activeSmartView === null && activeFolderId === channel.id ? 'page' : undefined}
                             onClick={() => { setActiveSmartView(null); setActiveFolderId(channel.id); setMobileChannelsOpen(false); }}
@@ -1215,6 +1216,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                             <span className="min-w-0 flex-1 truncate text-start"><bdi dir="auto">{channel.name}</bdi></span>
                             <ChevronRight aria-hidden="true" className="rtl:rotate-180" />
                         </button>
+                        </Fragment>
                     ))}
                 </div>
             )}

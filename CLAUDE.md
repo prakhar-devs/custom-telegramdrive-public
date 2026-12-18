@@ -89,10 +89,32 @@ Short reference for agents working in this fork. Always follow `AGENTS.md` (E2E-
   - **Tight budgets:** `MediaPlayer.tsx` chunk is at `249925 / 250000` bytes and `total CSS` is at `139940 / 140000` bytes—keep additions minimal.
 - **Verify after every Rust edit:** `cd app/src-tauri && cargo check`
 - **Build macOS DMG:** `cd app && npm run tauri build -- --bundles dmg` (stop `tauri dev` first).
+- **Run on the iPhone simulator (from `app/`):**
+  ```sh
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer  # xcode-select points at CommandLineTools
+  npm run tauri -- ios dev "iPhone 18 Pro"          # boots the simulator, installs, live-reloads
+  npm run tauri -- ios dev "iPhone 18 Pro" --open   # same, but opens the project in Xcode
+  ```
+  - **Frontend edits:** show up instantly while `ios dev` runs.
+  - **Rust edits:** rebuild and relaunch the app automatically.
+  - **`Info.ios.plist` or capability changes:** stop with Ctrl+C and run `ios dev` again.
+  - **Port 1420 busy:** stop any `npm run tauri dev` first.
+  - **Seeing the phone screen:** Xcode 27 has no Simulator app. The simulators live in **DeviceHub**: run `open /Applications/Xcode.app/Contents/Applications/DeviceHub.app` and select the booted **iPhone 18 Pro**. Keep the `ios dev` terminal running: it serves the frontend.
+- **Test the app on the simulator, step by step (from `app/`):**
+  1. `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Needed in every new terminal.
+  2. `xcrun simctl boot "iPhone 18 Pro"`. Starts the simulator; "already booted" is fine.
+  3. `npm run tauri -- ios build --debug --target aarch64-sim`. Builds the app with your latest code, in about 5 to 10 minutes.
+  4. `xcrun simctl install booted "src-tauri/gen/apple/build/arm64-sim/Telegram Drive.app"`. Installs it.
+  5. `xcrun simctl launch booted com.cameronamer.telegramdrive`. Starts the app.
+  6. `open /Applications/Xcode.app/Contents/Applications/DeviceHub.app`, then click **iPhone 18 Pro**. Shows the phone screen.
+
+  After a code change, repeat steps 3 to 5. Step 3 can be skipped if only DeviceHub was closed.
 - **Build the iPhone IPA (always this way):** a release build made by the GitHub workflow "iOS unsigned IPA" (`.github/workflows/ios-unsigned.yml`) on the `public` repo (`prakhar-devs/custom-telegramdrive-public`). It runs on **Apple Silicon `runs-on: macos-15`**; keep it there, never Intel or `macos-latest`. Steps:
   1. Merge to `main`.
   2. Start it with `gh workflow run ios-unsigned.yml -R prakhar-devs/custom-telegramdrive-public --ref main`.
   3. Download the `TelegramDrive-unsigned-ipa` artifact with `gh run download`.
   4. Sideload the unsigned `.ipa` with Sideloadly.
 
-  Don't build release IPAs locally: the local Xcode 27 drops the Tauri plugins' `init_plugin_*` symbols in release links. Local `--debug` builds are only for simulator testing.
+  **Local release IPA (Xcode 27):** `cd app && npm run tauri -- ios build --ci --no-sign`, output at `src-tauri/gen/apple/build/arm64/Telegram Drive.ipa`.
+  - This needs `rustup component add llvm-tools`. Without it, swift-rs's Xcode 27 fix silently skips and the link fails with undefined `_init_plugin_*` symbols.
+  - If that happened, also delete `target/aarch64-apple-ios/release/build/tauri-plugin-*` before rebuilding.
