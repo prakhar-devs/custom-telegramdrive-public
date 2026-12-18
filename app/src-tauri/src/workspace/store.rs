@@ -3,6 +3,8 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sqlite::{Connection, State, Value};
 use std::path::{Path, PathBuf};
 
+/// Channels archived in Telegram: their files show only inside the channel itself.
+pub(crate) const NOT_ARCHIVED: &str = "NOT EXISTS (SELECT 1 FROM workspace_records archived WHERE archived.kind='archived_channel' AND archived.id=f.folder)";
 pub(super) const VISIBLE: &str = "NOT EXISTS (SELECT 1 FROM workspace_records hidden WHERE hidden.kind='removal' AND hidden.id=f.key AND json_extract(hidden.value,'$.status') IN ('pending','deleting','deleted'))";
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -386,6 +388,40 @@ impl Store {
             &[kind.into(), id.into()],
         )
     }
+    pub fn archived_channels(&self) -> Result<Vec<i64>> {
+        let mut s = self
+            .db
+            .prepare("SELECT id FROM workspace_records WHERE kind='archived_channel' ORDER BY id")
+            .map_err(|e| e.to_string())?;
+        let mut ids = Vec::new();
+        while s.next().map_err(|e| e.to_string())? == State::Row {
+            if let Ok(id) = s.read::<String, _>(0).map_err(|e| e.to_string())?.parse() {
+                ids.push(id);
+            }
+        }
+        Ok(ids)
+    }
+    /// Replaces the archived set; unchanged sets are not rewritten, so search indexes stay valid.
+    pub fn set_archived_channels(&self, ids: &[i64]) -> Result<()> {
+        let mut wanted = ids.to_vec();
+        wanted.sort_unstable();
+        wanted.dedup();
+        let mut current = self.archived_channels()?;
+        current.sort_unstable();
+        if current == wanted {
+            return Ok(());
+        }
+        self.transaction(|| {
+            self.execute(
+                "DELETE FROM workspace_records WHERE kind=?",
+                &["archived_channel".into()],
+            )?;
+            for id in &wanted {
+                self.put_record("archived_channel", &id.to_string(), &true)?;
+            }
+            Ok(())
+        })
+    }
     pub fn remember_files(
         &self,
         files: &[FileMetadata],
@@ -559,7 +595,7 @@ impl Store {
         let mut memberships = self.string_groups(
             "SELECT file,collection FROM workspace_membership ORDER BY file,collection",
         )?;
-        let mut s = self.db.prepare("SELECT f.key,f.metadata,f.folder_name,r.value,p.value FROM workspace_files f LEFT JOIN workspace_records r ON r.kind='favorite' AND r.id=f.key LEFT JOIN workspace_records p ON p.kind='pin' AND p.id=f.key ORDER BY json_extract(f.metadata,'$.created_at') DESC,f.key").map_err(|e| e.to_string())?;
+        let mut s = self.db.prepare(format!("SELECT f.key,f.metadata,f.folder_name,r.value,p.value FROM workspace_files f LEFT JOIN workspace_records r ON r.kind='favorite' AND r.id=f.key LEFT JOIN workspace_records p ON p.kind='pin' AND p.id=f.key WHERE {NOT_ARCHIVED} ORDER BY json_extract(f.metadata,'$.created_at') DESC,f.key")).map_err(|e| e.to_string())?;
         let mut result = Vec::new();
         while s.next().map_err(|e| e.to_string())? == State::Row {
             let key = s.read::<String, _>(0).map_err(|e| e.to_string())?;
@@ -656,6 +692,9 @@ impl Store {
         if let Some(folder) = folder {
             scope.push_str(" AND f.folder=?");
             args.push(folder.into());
+        } else {
+            scope.push_str(" AND ");
+            scope.push_str(NOT_ARCHIVED);
         }
         let sql=format!("SELECT f.key,f.metadata,f.folder_name,r.value,p.value,
             (SELECT json_group_array(tag) FROM workspace_tags WHERE file=f.key),
@@ -712,7 +751,7 @@ impl Store {
             let mut statement = self
                 .db
                 .prepare(format!(
-                    "SELECT COUNT(*) FROM workspace_files f WHERE {VISIBLE}"
+                    "SELECT COUNT(*) FROM workspace_files f WHERE {VISIBLE} AND {NOT_ARCHIVED}"
                 ))
                 .map_err(|error| error.to_string())?;
             statement.next().map_err(|error| error.to_string())?;
@@ -723,7 +762,7 @@ impl Store {
             )
             .map_err(|error| error.to_string())?
         };
-        let mut statement = self.db.prepare(format!("SELECT f.key,f.metadata,f.folder_name,r.value,p.value FROM workspace_files f LEFT JOIN workspace_records r ON r.kind='favorite' AND r.id=f.key LEFT JOIN workspace_records p ON p.kind='pin' AND p.id=f.key WHERE {VISIBLE} ORDER BY json_extract(f.metadata,'$.created_at') DESC,f.key LIMIT ? OFFSET ?")).map_err(|error| error.to_string())?;
+        let mut statement = self.db.prepare(format!("SELECT f.key,f.metadata,f.folder_name,r.value,p.value FROM workspace_files f LEFT JOIN workspace_records r ON r.kind='favorite' AND r.id=f.key LEFT JOIN workspace_records p ON p.kind='pin' AND p.id=f.key WHERE {VISIBLE} AND {NOT_ARCHIVED} ORDER BY json_extract(f.metadata,'$.created_at') DESC,f.key LIMIT ? OFFSET ?")).map_err(|error| error.to_string())?;
         statement
             .bind(&[Value::Integer(limit as i64), Value::Integer(offset as i64)][..])
             .map_err(|error| error.to_string())?;

@@ -202,13 +202,25 @@ impl Source for LiveSource {
             let credential = crypto.current_credential().ok();
             let session = credential.as_ref().map(|(id, _)| *id);
             let key = credential.as_ref().map(|(_, key)| key);
+            // Archived channels are searchable only from inside the channel.
+            let archived = if requested.is_none() {
+                let scope = account.clone();
+                tokio::task::spawn_blocking(move || {
+                    Store::open(&scope.root, scope.owner)?.archived_channels()
+                })
+                .await
+                .map_err(|e| e.to_string())??
+            } else {
+                Vec::new()
+            };
             let folders = std::iter::once((None, "Saved Messages".to_string()))
                 .chain(
                     discovered
                         .into_iter()
                         .map(|folder| (Some(folder.id), folder.name)),
                 )
-                .filter(|(id, _)| requested.is_none_or(|folder| *id == folder));
+                .filter(|(id, _)| requested.is_none_or(|folder| *id == folder))
+                .filter(|(id, _)| !id.is_some_and(|id| archived.contains(&id)));
             let mut rows = Vec::new();
             let mut inventory = vec![local_search::InventoryStamp::capture(
                 &local_search::inventory_generation(account, Some(i64::MIN)),

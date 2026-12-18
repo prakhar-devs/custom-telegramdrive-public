@@ -45,6 +45,8 @@ export interface TelegramFolder {
   is_public?: boolean;
   group_id?: number | null;
   display_order?: number;
+  /** Archived in Telegram: listed last, and its files show only inside the channel. */
+  archived?: boolean;
 }
 
 export interface FolderGroup {
