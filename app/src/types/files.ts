@@ -51,6 +51,12 @@ export interface TelegramFolder {
   is_group?: boolean;
 }
 
+/** A `[TD] title` text message that starts a new section of a folder. */
+export interface Separator {
+  id: number;
+  title: string;
+}
+
 export interface FolderGroup {
   id: number;
   name: string;

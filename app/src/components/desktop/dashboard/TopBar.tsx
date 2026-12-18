@@ -15,6 +15,7 @@ import {
     Moon,
     MoreHorizontal,
     RefreshCw,
+    SeparatorHorizontal,
     Settings,
     Share2,
     Keyboard,
@@ -30,6 +31,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { useSettings } from '../../../context/SettingsContext';
 import { Button, IconButton, MenuItem, MenuPanel, SearchField, Select } from '../../ui';
 import type { SortDirection, SortField } from './FileExplorer';
+import { IS_PHONE } from './FileCard';
 import { DEFAULT_SEARCH_FILTERS, type FileSearchFilters } from '../../../services/fileSearch';
 import { stopControlShortcuts, useTopBarController } from './useTopBarController';
 
@@ -63,6 +65,8 @@ interface TopBarProps {
     onSettingsClick: () => void;
     onRemoteUploadClick: () => void;
     onNewFolderClick: () => void;
+    /** Present only inside a single channel or group. */
+    onAddSeparator?: () => void;
     onShowShortcuts: () => void;
     onShowHelp: () => void;
     searchFilters: FileSearchFilters;
@@ -94,6 +98,7 @@ export function TopBar({
     onSettingsClick,
     onRemoteUploadClick,
     onNewFolderClick,
+    onAddSeparator,
     onShowShortcuts,
     onShowHelp,
     searchFilters,
@@ -189,6 +194,7 @@ export function TopBar({
                         {showMore && (
                             <MenuPanel className="absolute end-0 top-9 z-50 w-[min(14rem,calc(100vw-2rem))]">
                                 <MenuItem onClick={() => runMoreAction(onNewFolderClick)}><FolderPlus className={menuIcon} />{t('common.create_folder')}</MenuItem>
+                                {onAddSeparator && <MenuItem onClick={() => runMoreAction(onAddSeparator)}><SeparatorHorizontal className={menuIcon} />Add separator</MenuItem>}
                                 <MenuItem onClick={() => runMoreAction(onDownloadFolder)}><HardDrive className={menuIcon} />{t('files.download_folder')}</MenuItem>
                                 <MenuItem onClick={() => runMoreAction(onRemoteUploadClick)}><Globe className={menuIcon} />{t('files.remote_upload')}</MenuItem>
                                 <MenuItem onClick={() => runMoreAction(toggleTheme)}>{theme === 'dark' ? <Sun className={menuIcon} /> : <Moon className={menuIcon} />}{theme === 'dark' ? t('common.light_mode') : t('common.dark_mode')}</MenuItem>
@@ -207,15 +213,19 @@ export function TopBar({
                     <div className="min-w-0">
                         <h1 className="truncate text-xl font-semibold tracking-[-0.01em] text-app-text" title={currentFolderName}><bdi dir="auto">{currentFolderName}</bdi></h1>
                         <p className="mt-1 text-metadata text-app-text-secondary">
-                            {fileCount === undefined ? t(`common.${sortField}`) : `${t('workspace.result_count', { count: fileCount })} · ${sortLabel}`}
-                            <span className="ms-1" aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+                            {/* Phones always show date order like Photos, so only the count is shown there. */}
+                            {IS_PHONE && fileCount !== undefined ? t('workspace.result_count', { count: fileCount }) : <>
+                                {fileCount === undefined ? t(`common.${sortField}`) : `${t('workspace.result_count', { count: fileCount })} · ${sortLabel}`}
+                                <span className="ms-1" aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+                            </>}
                         </p>
                     </div>
                     <div className="topbar-filters relative flex flex-wrap items-center gap-1.5" onKeyDown={onFilterKeyDown}>
-                        <button type="button" onClick={() => onSearchFiltersChange(DEFAULT_SEARCH_FILTERS)} className={filterPill(!hasSearchFilters)} aria-pressed={!hasSearchFilters}>
+                        {/* Phones reach filters from the search row's filter button. */}
+                        {!IS_PHONE && <button type="button" onClick={() => onSearchFiltersChange(DEFAULT_SEARCH_FILTERS)} className={filterPill(!hasSearchFilters)} aria-pressed={!hasSearchFilters}>
                             {t('common.all')} {t('common.files')}
-                        </button>
-                        {([
+                        </button>}
+                        {!IS_PHONE && ([
                             ['type', searchFilters.type !== 'all', searchFilters.type === 'all' ? t('workspace.file_type') : t(`workspace.types.${searchFilters.type}`)],
                             ['date', searchFilters.date !== 'any', searchFilters.date === 'any' ? t('common.date') : t(`workspace.dates.${searchFilters.date}`)],
                             ['size', true, searchFilters.size !== 'any' && t(`workspace.sizes.${searchFilters.size}`)],

@@ -100,6 +100,17 @@ export function useTelegramConnection(onLogoutParent: () => void) {
         }
     }, []);
 
+    // Group and archived flags are kept on the device; apply them wherever folders are loaded.
+    const withChannelFlags = async (list: TelegramFolder[], ownerId: string | null | undefined) => {
+        const [archivedIds, groupIds] = await Promise.all(['cmd_get_archived_channels', 'cmd_get_group_channels']
+            .map(command => invoke<number[]>(command, { ownerId: ownerId ?? null }).catch(() => null)));
+        return list.map(folder => ({
+            ...folder,
+            archived: archivedIds ? archivedIds.includes(folder.id) : folder.archived,
+            is_group: groupIds ? groupIds.includes(folder.id) : folder.is_group,
+        }));
+    };
+
     // Load persisted store and restore saved folders.
     useEffect(() => {
         const initStore = async () => {
@@ -119,7 +130,7 @@ export function useTelegramConnection(onLogoutParent: () => void) {
                 try {
                     const dbFolders = await invoke<TelegramFolder[]>('cmd_get_enriched_folders');
                     if (dbFolders && dbFolders.length > 0) {
-                        setFolders(dbFolders);
+                        setFolders(await withChannelFlags(dbFolders, owner ? String(owner) : null));
                         restoredFolderInventory = true;
                     } else {
                         const savedFolders = await _store.get<TelegramFolder[]>('folders');
@@ -274,9 +285,7 @@ export function useTelegramConnection(onLogoutParent: () => void) {
             if (!ownerId) return;
             const scannedSession = verifiedFolderSession.current;
             const scannedFolders = await invoke<TelegramFolder[]>('cmd_scan_folders', { ownerId });
-            const [archivedIds, groupIds] = await Promise.all(['cmd_get_archived_channels', 'cmd_get_group_channels']
-                .map(command => invoke<number[]>(command, { ownerId }).catch(() => [] as number[])));
-            const foundFolders = scannedFolders.map(folder => ({ ...folder, archived: archivedIds.includes(folder.id), is_group: groupIds.includes(folder.id) }));
+            const foundFolders = await withChannelFlags(scannedFolders, ownerId);
             if (verifiedFolderSession.current !== scannedSession) return;
             needsReconnectScan.current = false;
             setFolders(foundFolders);

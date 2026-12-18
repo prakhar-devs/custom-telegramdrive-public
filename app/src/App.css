@@ -894,15 +894,6 @@ select:is(.app-select, .settings-select):focus-visible {
     font-weight: 700;
     letter-spacing: -0.02em;
   }
-  .topbar-filters {
-    width: 100%;
-    flex-wrap: nowrap;
-  }
-  .topbar-filters > button {
-    height: 2rem;
-    border-radius: 999px;
-    white-space: nowrap;
-  }
   .topbar-filters > [role="group"] {
     margin-inline-start: auto;
     border-radius: 999px;

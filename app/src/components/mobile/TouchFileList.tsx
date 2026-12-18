@@ -1,11 +1,13 @@
 import { sanitizeDisplayName } from '../../utils/displayName';
+import { buildSections } from '../../utils/separators';
+import { SectionRule } from '../shared/SectionRule';
 import {useTranslation} from 'react-i18next';
 import { useRef, useState, useCallback, useEffect, useMemo, type RefObject } from 'react';
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 import { DownloadCloud, Trash2, Pencil, CheckSquare, X, Check, FolderInput, MoreVertical, Eye, Link, Copy, Pin, PinOff } from 'lucide-react';
 import { FileTypeIcon } from '../shared/FileTypeIcon';
 import { ActionPopover, ActionItem } from './ActionPopover';
-import { TelegramFile, TelegramFolder } from '../../types';
+import { TelegramFile, TelegramFolder, type Separator } from '../../types';
 import i18n from '../../i18n';
 
 interface TouchFileListProps {
@@ -31,9 +33,14 @@ interface TouchFileListProps {
   activeFolderId: number | null;
   scrollElementRef: RefObject<HTMLElement | null>;
   disableVirtualization?: boolean;
+  /** `[TD]` text markers of the open folder; undefined outside a single folder (no sections). */
+  separators?: Separator[];
 }
 
-export function TouchFileList({ files, isLoading, onDownload, onDelete, onPreview, onRename, selectedIds, onToggleSelection, onSelectAll, onClearSelection, onBulkDelete, onBulkDownload, onBulkMove, onBulkShare, onShare, onCopyTelegramLink, onKeepOffline, onRemoveOffline, folders, activeFolderId, scrollElementRef, disableVirtualization = false }: TouchFileListProps) {
+type ListRow = TelegramFile | { separator: string };
+const SEPARATOR_HEIGHT = 40;
+
+export function TouchFileList({ files, isLoading, onDownload, onDelete, onPreview, onRename, selectedIds, onToggleSelection, onSelectAll, onClearSelection, onBulkDelete, onBulkDownload, onBulkMove, onBulkShare, onShare, onCopyTelegramLink, onKeepOffline, onRemoveOffline, folders, activeFolderId, scrollElementRef, disableVirtualization = false, separators }: TouchFileListProps) {
     useTranslation();
   const [selectionMode, setSelectionMode] = useState(false);
   const [showMovePicker, setShowMovePicker] = useState(false);
@@ -48,6 +55,14 @@ export function TouchFileList({ files, isLoading, onDownload, onDelete, onPrevie
   const [scrollMargin, setScrollMargin] = useState(0);
   const LONG_PRESS_DURATION = 500;
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  // Files arrive newest first; `[TD]` markers split them into titled sections.
+  const rows = useMemo<ListRow[]>(() => {
+    const sections = separators ? buildSections(files, separators, true) : null;
+    // Newest first: each rule sits below its files and points up at them.
+    return sections
+      ? sections.flatMap(section => section.title === null ? section.files : [...section.files, { separator: section.title }])
+      : files;
+  }, [files, separators]);
 
   useEffect(() => {
     const updateScrollMargin = () => {
@@ -74,13 +89,13 @@ export function TouchFileList({ files, isLoading, onDownload, onDelete, onPrevie
 
   const rowVirtualizer = useVirtualizer({
     enabled: !disableVirtualization,
-    count: files.length,
+    count: rows.length,
     getScrollElement: () => scrollElementRef.current,
-    estimateSize: () => 82,
+    estimateSize: index => 'separator' in rows[index] ? SEPARATOR_HEIGHT : 82,
     overscan: 10,
     gap: 10,
     paddingEnd: 80,
-    getItemKey: index => files[index]?.id ?? index,
+    getItemKey: index => { const row = rows[index]; return row && !('separator' in row) ? row.id : `separator-${index}`; },
     scrollMargin,
   });
 
@@ -177,6 +192,20 @@ export function TouchFileList({ files, isLoading, onDownload, onDelete, onPrevie
     });
     return actions;
   }, [onPreview, onDownload, onRename, onDelete, onShare, onCopyTelegramLink, onKeepOffline, onRemoveOffline, folders, activeFolderId]);
+
+  const renderRow = (row: ListRow, index: number, virtualRow?: VirtualItem) => {
+    if (!('separator' in row)) return renderFileRow(row, index, virtualRow);
+    return (
+      <div
+        key={`separator-${index}`}
+        data-index={virtualRow ? index : undefined}
+        ref={virtualRow ? rowVirtualizer.measureElement : undefined}
+        style={virtualRow ? { position: 'absolute', top: 0, left: 0, width: '100%', height: SEPARATOR_HEIGHT, transform: `translateY(${virtualRow.start - scrollMargin}px)` } : { height: SEPARATOR_HEIGHT }}
+      >
+        <SectionRule title={row.separator} filesAbove />
+      </div>
+    );
+  };
 
   const renderFileRow = (file: TelegramFile, index: number, virtualRow?: VirtualItem) => {
     const isSelected = selectedIdSet.has(file.id);
@@ -411,9 +440,9 @@ export function TouchFileList({ files, isLoading, onDownload, onDelete, onPrevie
             style={disableVirtualization ? undefined : { height: `${rowVirtualizer.getTotalSize()}px` }}
           >
             {disableVirtualization
-              ? files.map((file, index) => renderFileRow(file, index))
+              ? rows.map((row, index) => renderRow(row, index))
               : rowVirtualizer.getVirtualItems().map((virtualRow) =>
-                renderFileRow(files[virtualRow.index], virtualRow.index, virtualRow))}
+                renderRow(rows[virtualRow.index], virtualRow.index, virtualRow))}
           </div>
         </>
       )}
