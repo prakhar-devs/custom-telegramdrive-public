@@ -1614,6 +1614,7 @@ fn mime_type_from_media(media: &Media) -> String {
 }
 
 /// Handles captured together when starting the loopback media server.
+#[derive(Clone)]
 pub struct StreamContext {
     pub state: Arc<TelegramState>,
     pub token: crate::commands::streaming::StreamToken,
