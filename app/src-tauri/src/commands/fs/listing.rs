@@ -842,6 +842,7 @@ pub async fn cmd_scan_folders(
 
     let mut folders = Vec::new();
     let mut archived = Vec::new();
+    let mut groups = Vec::new();
     let mut dialogs = client.iter_dialogs();
     let mut legacy_candidates = Vec::new();
     let dialog_stream = async_stream::try_stream! {
@@ -856,17 +857,22 @@ pub async fn cmd_scan_folders(
         &state.peer_cache,
         dialog_stream,
         |dialog| {
-            let cached_peer = match &dialog.peer {
-                Peer::Channel(channel) => Some((channel.raw.id, dialog.peer.clone())),
-                Peer::User(user) => Some((user.raw.id(), dialog.peer.clone())),
+            let peer = crate::commands::utils::channel_peer(dialog.peer.clone());
+            let cached_peer = match &peer {
+                Peer::Channel(channel) => Some((channel.raw.id, peer.clone())),
+                Peer::User(user) => Some((user.raw.id(), peer.clone())),
                 _ => None,
             };
-            match &dialog.peer {
+            match &peer {
                 Peer::Channel(c) => {
                     let id = c.raw.id;
                     // Telegram's archive is chat folder 1.
                     if matches!(&dialog.raw, tl::enums::Dialog::Dialog(d) if d.folder_id == Some(1)) {
                         archived.push(id);
+                    }
+                    // Supergroups are channels with megagroup set; basic groups are not supported.
+                    if c.raw.megagroup {
+                        groups.push(id);
                     }
 
                     let name = c.raw.title.clone();
@@ -999,14 +1005,33 @@ pub async fn cmd_scan_folders(
     crate::commands::search::verified_catalog(&catalog_account, &enriched)?;
     let folder_ids: HashSet<i64> = enriched.iter().map(|folder| folder.id).collect();
     archived.retain(|id| folder_ids.contains(id));
+    groups.retain(|id| folder_ids.contains(id));
     tokio::task::spawn_blocking(move || {
         catalog_account.validate()?;
-        crate::workspace::store::Store::open(&catalog_account.root, catalog_account.owner)?
-            .set_archived_channels(&archived)
+        let store =
+            crate::workspace::store::Store::open(&catalog_account.root, catalog_account.owner)?;
+        store.set_archived_channels(&archived)?;
+        store.set_channel_set("group_channel", &groups)
     })
     .await
     .map_err(|error| error.to_string())??;
     Ok(enriched)
+}
+
+/// Drive folders that are Telegram groups, as of the last folder scan.
+#[tauri::command]
+pub async fn cmd_get_group_channels(
+    app: tauri::AppHandle,
+    owner_id: Option<String>,
+) -> Result<Vec<i64>, String> {
+    let account = file_mutation_account(&app, owner_id.as_deref())?;
+    tokio::task::spawn_blocking(move || {
+        account.validate()?;
+        crate::workspace::store::Store::open(&account.root, account.owner)?
+            .channel_set("group_channel")
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Channels archived in Telegram, as of the last folder scan.

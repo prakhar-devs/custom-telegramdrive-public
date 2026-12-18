@@ -21,13 +21,14 @@ pub async fn resolve_peer(
             let mut discovered = HashMap::new();
             let mut dialogs = client.iter_dialogs();
             while let Some(dialog) = dialogs.next().await.map_err(|e| e.to_string())? {
-                let id = match &dialog.peer {
+                let peer = channel_peer(dialog.peer);
+                let id = match &peer {
                     Peer::Channel(channel) => Some(channel.raw.id),
                     Peer::User(user) => Some(user.raw.id()),
                     _ => None,
                 };
                 if let Some(id) = id {
-                    discovered.insert(id, dialog.peer);
+                    discovered.insert(id, peer);
                     if id == fid {
                         break;
                     }
@@ -121,6 +122,16 @@ where
 
 /// Walk dialogs and publish their peers. The visitor also builds the folder
 /// result, while the account check binds publication to the originating session.
+/// Supergroups use the channel API, so drive code treats them as channels.
+pub(crate) fn channel_peer(peer: Peer) -> Peer {
+    if let Peer::Group(group) = &peer {
+        if let grammers_tl_types::enums::Chat::Channel(raw) = &group.raw {
+            return Peer::Channel(grammers_client::types::Channel { raw: raw.clone() });
+        }
+    }
+    peer
+}
+
 pub(crate) async fn scan_peer_snapshot<S, T, P, V>(
     cache: &RwLock<HashMap<i64, P>>,
     dialogs: S,

@@ -379,9 +379,10 @@ pub async fn discover_folders(
         .await
         .map_err(|error| CatalogError::Remote(error.to_string()))?
     {
-        if let Peer::Channel(ref channel) = dialog.peer {
+        let peer = crate::commands::utils::channel_peer(dialog.peer.clone());
+        if let Peer::Channel(ref channel) = peer {
             let id = channel.raw.id;
-            discovered.insert(id, dialog.peer.clone());
+            discovered.insert(id, peer.clone());
             if channel.raw.title.to_lowercase().contains("[td]") {
                 let username = channel.raw.username.clone();
                 folders.push(FolderMetadata {

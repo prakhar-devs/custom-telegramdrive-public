@@ -35,7 +35,7 @@ import { ExternalDropBlocker } from './dashboard/ExternalDropBlocker';
 import type { SettingsTab } from './dashboard/SettingsModal';
 import { LazyFeatureBoundary } from '../shared/LazyFeatureBoundary';
 import { SyncDashboard } from './sync/SyncDashboard';
-import { Bookmark, ChevronRight, Clock, Database, Files, Folder, Menu, Settings, Star, Tv } from 'lucide-react';
+import { Bookmark, ChevronRight, Clock, Database, Files, Folder, Menu, Settings, Star, Tv, Users } from 'lucide-react';
 
 // Hooks
 import { useTelegramConnection } from '../../hooks/useTelegramConnection';
@@ -1204,20 +1204,25 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             {mobileChannelsOpen && (
                 <div className="mobile-channels" role="dialog" aria-label={t('common.channels', { defaultValue: 'Channels' })}>
                     <h2 className="mb-3 px-1 text-2xl font-semibold text-app-text">{t('common.channels', { defaultValue: 'Channels' })}</h2>
-                    {[{ id: null, name: t('common.saved_messages'), archived: false }, ...folders.filter(folder => !folder.archived), ...folders.filter(folder => folder.archived)].map((channel, index, list) => (
+                    {[{ id: null, name: t('common.saved_messages'), archived: false, is_group: false }, ...folders.filter(folder => !folder.archived && !folder.is_group), ...folders.filter(folder => !folder.archived && folder.is_group), ...folders.filter(folder => folder.archived)].map((channel, index, list) => {
+                        const previous = list[index - 1];
+                        const heading = channel.archived ? (previous?.archived ? null : t('common.archived', { defaultValue: 'Archived' }))
+                            : channel.is_group && !previous?.is_group ? t('common.telegram_groups', { defaultValue: 'Telegram groups' }) : null;
+                        return (
                         <Fragment key={channel.id ?? 'saved'}>
-                        {channel.archived && !list[index - 1]?.archived && <h3 className="mb-1 mt-4 px-4 text-sm font-medium text-app-text-secondary">{t('common.archived', { defaultValue: 'Archived' })}</h3>}
+                        {heading && <h3 className="mb-1 mt-4 px-4 text-sm font-medium text-app-text-secondary">{heading}</h3>}
                         <button
                             type="button"
                             aria-current={activeSmartView === null && activeFolderId === channel.id ? 'page' : undefined}
                             onClick={() => { setActiveSmartView(null); setActiveFolderId(channel.id); setMobileChannelsOpen(false); }}
                         >
-                            {channel.id === null ? <Bookmark aria-hidden="true" /> : <Folder aria-hidden="true" />}
+                            {channel.id === null ? <Bookmark aria-hidden="true" /> : channel.is_group ? <Users aria-hidden="true" /> : <Folder aria-hidden="true" />}
                             <span className="min-w-0 flex-1 truncate text-start"><bdi dir="auto">{channel.name}</bdi></span>
                             <ChevronRight aria-hidden="true" className="rtl:rotate-180" />
                         </button>
                         </Fragment>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
 

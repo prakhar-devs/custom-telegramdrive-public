@@ -6,13 +6,14 @@ import i18n from '../../../i18n';
 
 interface CreateFolderDialogProps {
     onClose: () => void;
-    onCreate: (name: string) => Promise<void>;
+    onCreate: (name: string, group?: boolean) => Promise<void>;
 }
 
 export function CreateFolderDialog({ onClose, onCreate }: CreateFolderDialogProps) {
     useTranslation();
     const [name, setName] = useState('');
     const [saving, setSaving] = useState(false);
+    const [group, setGroup] = useState(false);
     const panelRef = useRef<HTMLFormElement>(null);
     const close = useCallback(onClose, [onClose]);
     useModalFocus(panelRef, close);
@@ -23,7 +24,7 @@ export function CreateFolderDialog({ onClose, onCreate }: CreateFolderDialogProp
         if (!cleanName || saving) return;
         setSaving(true);
         try {
-            await onCreate(cleanName);
+            await onCreate(cleanName, group);
             onClose();
         } catch {
             // The caller reports the backend error and the dialog stays open for correction/retry.
@@ -40,13 +41,16 @@ export function CreateFolderDialog({ onClose, onCreate }: CreateFolderDialogProp
                     <button type="button" onClick={onClose} className="quiet-control p-2 text-app-text-secondary hover:text-app-text" aria-label={i18n.t("common.close")}><X className="h-4 w-4" /></button>
                 </header>
                 <div className="space-y-4 p-5">
+                    <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-1 rounded-lg bg-app-surface-sunken p-1 text-sm font-medium">
+                        {[false, true].map(isGroup => <button key={String(isGroup)} type="button" role="radio" aria-checked={group === isGroup} onClick={() => setGroup(isGroup)} className={`rounded-md py-1.5 ${group === isGroup ? 'bg-app-surface text-app-text shadow-sm' : 'text-app-text-secondary'}`}>{isGroup ? 'Group' : 'Channel'}</button>)}
+                    </div>
                     <label className="block text-sm font-medium text-app-text">
                         {i18n.t("files.folder_name")}
                         <input autoFocus data-modal-autofocus value={name} onChange={(event) => setName(event.target.value)} maxLength={120} placeholder="e.g. Project files" className="quiet-control mt-2 h-10 w-full border border-app-border bg-app-surface-sunken px-3 text-sm text-app-text outline-none focus:border-app-accent" />
                     </label>
                     <div className="flex gap-3 rounded-lg border border-app-border-subtle bg-app-surface-sunken/30 p-3 text-xs leading-5 text-app-text-secondary">
                         <Info className="mt-0.5 h-4 w-4 shrink-0 text-app-accent" />
-                        <span>This creates a private Telegram channel that Telegram Drive presents as a folder. Its files remain in your Telegram account.</span>
+                        <span>{group ? 'This creates a private Telegram group. Files that any member posts appear in Telegram Drive.' : 'This creates a private Telegram channel that Telegram Drive presents as a folder. Its files remain in your Telegram account.'}</span>
                     </div>
                 </div>
                 <footer className="flex justify-end gap-3 border-t border-app-border-subtle px-5 py-4">

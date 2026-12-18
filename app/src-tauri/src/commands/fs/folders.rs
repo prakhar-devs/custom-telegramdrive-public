@@ -18,12 +18,22 @@ pub async fn create_folder_inner(
     client: &grammers_client::Client,
     peer_cache: &Arc<tokio::sync::RwLock<HashMap<i64, Peer>>>,
 ) -> Result<FolderMetadata, String> {
-    log::info!("Creating Telegram Channel: {}", name);
+    create_storage_chat(name, client, peer_cache, false).await
+}
+
+/// Creates a drive folder as a channel, or as a supergroup when `group` is set.
+pub async fn create_storage_chat(
+    name: &str,
+    client: &grammers_client::Client,
+    peer_cache: &Arc<tokio::sync::RwLock<HashMap<i64, Peer>>>,
+    group: bool,
+) -> Result<FolderMetadata, String> {
+    log::info!("Creating Telegram {}: {}", if group { "group" } else { "channel" }, name);
 
     let result = client
         .invoke(&tl::functions::channels::CreateChannel {
-            broadcast: true,
-            megagroup: false,
+            broadcast: !group,
+            megagroup: group,
             title: format!("{} [TD]", name),
             about: "Telegram Drive Storage Folder\n[telegram-drive-folder]".to_string(),
             geo_point: None,
@@ -119,25 +129,38 @@ pub(super) async fn folder_client(
 #[tauri::command]
 pub async fn cmd_create_folder(
     name: String,
+    group: Option<bool>,
     app: tauri::AppHandle,
     owner_id: Option<String>,
     state: State<'_, TelegramState>,
     db_pool: State<'_, DbConnection>,
 ) -> Result<FolderMetadata, String> {
     let account = file_mutation_account(&app, owner_id.as_deref())?;
-    create_folder(name, state.inner(), db_pool.inner().clone(), account).await
+    create_folder(name, group.unwrap_or(false), state.inner(), db_pool.inner().clone(), account).await
 }
 
 pub(crate) async fn create_folder(
     name: String,
+    group: bool,
     state: &TelegramState,
     db_pool: DbConnection,
     account: crate::workspace::AccountGuard,
 ) -> Result<FolderMetadata, String> {
     let _lock = FOLDER_OPERATIONS.lock().await;
     let client = folder_client(state, &account).await?;
-    let mut folder = create_folder_inner(&name, &client, &state.peer_cache).await?;
+    let mut folder = create_storage_chat(&name, &client, &state.peer_cache, group).await?;
     crate::workspace::remote_changes::folders_changed(&account)?;
+    if group {
+        let (scope, id) = (account.clone(), folder.id);
+        tokio::task::spawn_blocking(move || {
+            let store = crate::workspace::store::Store::open(&scope.root, scope.owner)?;
+            let mut groups = store.channel_set("group_channel")?;
+            groups.push(id);
+            store.set_channel_set("group_channel", &groups)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+    }
 
     // Save to SQLite
     let folder_for_db = folder.clone();

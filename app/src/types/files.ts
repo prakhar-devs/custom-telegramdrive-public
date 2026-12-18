@@ -47,6 +47,8 @@ export interface TelegramFolder {
   display_order?: number;
   /** Archived in Telegram: listed last, and its files show only inside the channel. */
   archived?: boolean;
+  /** A Telegram supergroup used as storage; listed apart from channels. */
+  is_group?: boolean;
 }
 
 export interface FolderGroup {

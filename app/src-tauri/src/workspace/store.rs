@@ -389,10 +389,18 @@ impl Store {
         )
     }
     pub fn archived_channels(&self) -> Result<Vec<i64>> {
+        self.channel_set("archived_channel")
+    }
+    pub fn set_archived_channels(&self, ids: &[i64]) -> Result<()> {
+        self.set_channel_set("archived_channel", ids)
+    }
+    /// Channel ids tagged with `kind` (archived_channel, group_channel).
+    pub fn channel_set(&self, kind: &str) -> Result<Vec<i64>> {
         let mut s = self
             .db
-            .prepare("SELECT id FROM workspace_records WHERE kind='archived_channel' ORDER BY id")
+            .prepare("SELECT id FROM workspace_records WHERE kind=? ORDER BY id")
             .map_err(|e| e.to_string())?;
+        s.bind((1, kind)).map_err(|e| e.to_string())?;
         let mut ids = Vec::new();
         while s.next().map_err(|e| e.to_string())? == State::Row {
             if let Ok(id) = s.read::<String, _>(0).map_err(|e| e.to_string())?.parse() {
@@ -401,23 +409,20 @@ impl Store {
         }
         Ok(ids)
     }
-    /// Replaces the archived set; unchanged sets are not rewritten, so search indexes stay valid.
-    pub fn set_archived_channels(&self, ids: &[i64]) -> Result<()> {
+    /// Replaces the set; unchanged sets are not rewritten, so search indexes stay valid.
+    pub fn set_channel_set(&self, kind: &str, ids: &[i64]) -> Result<()> {
         let mut wanted = ids.to_vec();
         wanted.sort_unstable();
         wanted.dedup();
-        let mut current = self.archived_channels()?;
+        let mut current = self.channel_set(kind)?;
         current.sort_unstable();
         if current == wanted {
             return Ok(());
         }
         self.transaction(|| {
-            self.execute(
-                "DELETE FROM workspace_records WHERE kind=?",
-                &["archived_channel".into()],
-            )?;
+            self.execute("DELETE FROM workspace_records WHERE kind=?", &[kind.into()])?;
             for id in &wanted {
-                self.put_record("archived_channel", &id.to_string(), &true)?;
+                self.put_record(kind, &id.to_string(), &true)?;
             }
             Ok(())
         })

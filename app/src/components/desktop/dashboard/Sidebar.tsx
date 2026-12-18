@@ -1,7 +1,7 @@
 import { sanitizeDisplayName } from '../../../utils/displayName';
 import i18n from '../../../i18n';
 import { Fragment, lazy, Suspense, useEffect, useState } from 'react';
-import { HardDrive, Folder, Plus, RefreshCw, LogOut, ChevronLeft, ChevronRight, Settings2, Trash2, Check, X, Eye, EyeOff, Clock3, Star, Pin, FileWarning, CalendarClock, Copy, Database, type LucideIcon } from 'lucide-react';
+import { HardDrive, Folder, Plus, RefreshCw, LogOut, ChevronLeft, ChevronRight, Settings2, Trash2, Check, X, Eye, EyeOff, Clock3, Star, Pin, FileWarning, CalendarClock, Copy, Database, Users, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SidebarItem } from './SidebarItem';
 import { BandwidthWidget } from './BandwidthWidget';
@@ -108,7 +108,7 @@ interface SidebarProps {
     onRename: (id: number, name: string) => void;
     onToggleVisibility: (id: number, name: string, isPublic: boolean) => void;
     onExportInvite: (id: number, name: string) => void;
-    onCreate: (name: string) => Promise<void>;
+    onCreate: (name: string, group?: boolean) => Promise<void>;
     isSyncing: boolean;
     isConnected: boolean;
     onSync: () => void;
@@ -176,9 +176,17 @@ export function Sidebar({
         if (activeGroupId === null) return folder.group_id === null || folder.group_id === undefined;
         return folder.group_id === activeGroupId;
     });
-    // Archived channels go last, under their own heading.
-    const filteredFolders = [...groupFolders.filter(folder => !folder.archived), ...groupFolders.filter(folder => folder.archived)];
-    const firstArchivedId = filteredFolders.find(folder => folder.archived)?.id;
+    // Channels, then groups, then everything archived, each under its own heading.
+    const filteredFolders = [
+        ...groupFolders.filter(folder => !folder.archived && !folder.is_group),
+        ...groupFolders.filter(folder => !folder.archived && folder.is_group),
+        ...groupFolders.filter(folder => folder.archived),
+    ];
+    const folderHeading = (index: number) => {
+        const folder = filteredFolders[index], previous = filteredFolders[index - 1];
+        if (folder.archived) return previous?.archived ? null : t('common.archived', { defaultValue: 'Archived' });
+        return folder.is_group && !previous?.is_group ? t('common.telegram_groups', { defaultValue: 'Telegram groups' }) : null;
+    };
 
     const renderSmartViewButton = ([view, Icon, label]: readonly [SmartView, LucideIcon, string]) => (
         <button
@@ -413,11 +421,11 @@ export function Sidebar({
                         items={filteredFolders.map(folder => `folder-${folder.id}`)}
                         strategy={verticalListSortingStrategy}
                     >
-                        {filteredFolders.map(folder => (
+                        {filteredFolders.map((folder, index) => (
                             <Fragment key={folder.id}>
-                            {folder.id === firstArchivedId && !isCollapsed && <div className="px-2.5 pb-1 pt-3 text-metadata font-medium text-app-text-secondary">{t('common.archived', { defaultValue: 'Archived' })}</div>}
+                            {folderHeading(index) && !isCollapsed && <div className="px-2.5 pb-1 pt-3 text-metadata font-medium text-app-text-secondary">{folderHeading(index)}</div>}
                             <SidebarItem
-                                icon={Folder}
+                                icon={folder.is_group ? Users : Folder}
                                 label={sanitizeDisplayName(folder.name)}
                                 active={activeFolderId === folder.id && !activeSmartView}
                                 onClick={() => { onSmartViewChange?.(null); setActiveFolderId(folder.id); onMobileClose?.(); }}

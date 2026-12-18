@@ -5381,6 +5381,7 @@ impl Driver {
                 match text(&request, "command")? {
                     "folder_create" => crate::commands::fs::create_folder(
                         text(&request, "name")?.to_string(),
+                        false,
                         &state,
                         db,
                         account,
