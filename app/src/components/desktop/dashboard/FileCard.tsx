@@ -57,6 +57,7 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
     const { isFolder } = actions;
     const [cachedImage, setThumbnail] = useState<string | null>(null);
     const thumbnail = file.is_multipart ? null : cachedImage;
+    const photoTile = IS_PHONE && Boolean(thumbnail);
     const showParts = file.is_multipart && file.part_count
         && (file.encryption_state === 'plain' || file.encryption_state === 'encrypted_unlocked');
     const previewName = file.is_multipart ? '' : file.name;
@@ -171,7 +172,7 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
             }}
         >
             <div
-                className={`group relative h-full w-full min-w-0 cursor-pointer overflow-hidden rounded-container border transition-[border-color,background-color,box-shadow]
+                className={`group relative h-full w-full min-w-0 cursor-pointer overflow-hidden ${photoTile ? '' : 'rounded-container border'} transition-[border-color,background-color,box-shadow]
                 ${isSelected ? 'border-app-accent bg-app-selected ring-1 ring-app-accent' : 'border-transparent bg-app-surface/45 hover:border-app-border hover:bg-app-surface/70'}
                 ${isFileDragOver ? 'bg-app-selected ring-2 ring-app-accent' : ''}`}
                 style={height ? { height: `${height}px` } : { aspectRatio: '4/3' }}
@@ -194,7 +195,7 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                             }}
                         />
                         {/* Gradient overlay for text readability */}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                        {!photoTile && <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />}
                     </div>
                 ) : (
                     <div className="file-card-icon absolute inset-x-0 bottom-12 top-0 flex items-center justify-center p-3">
@@ -223,8 +224,8 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                     {isSelected && <Check className="h-3 w-3" />}
                 </button>
 
-                {/* File info overlay at bottom */}
-                <div className={`file-card-info absolute inset-x-0 bottom-0 z-[1] min-h-12 overflow-hidden px-2.5 py-2 ${thumbnail ? 'text-white' : 'text-app-text'}`}>
+                {/* File info overlay at bottom; phone photo tiles show only the picture, like Photos */}
+                {!photoTile && <div className={`file-card-info absolute inset-x-0 bottom-0 z-[1] min-h-12 overflow-hidden px-2.5 py-2 ${thumbnail ? 'text-white' : 'text-app-text'}`}>
                     <h2 className="block w-full min-w-0 truncate text-ui font-medium" title={name}><bdi dir="auto">{name}</bdi></h2>
                     <div className="file-card-metadata mt-0.5 flex h-4 w-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
                         <p className={`shrink-0 text-metadata ${thumbnail ? 'text-white/70' : 'text-app-text-secondary'}`}>{file.is_multipart && !showParts ? 'TDMP1' : file.sizeStr}</p>
@@ -246,7 +247,7 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                             </span>
                         )}
                     </div>
-                </div>
+                </div>}
 
                 {/* Quick actions on hover */}
                 <div className="file-card-actions absolute end-2 top-2 z-10 flex max-w-[calc(100%-2.75rem)] gap-0.5 overflow-hidden rounded-control border border-white/10 bg-black/55 p-0.5 opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -267,8 +268,9 @@ export function FileCard({ file, onDelete, onDownload, onPreview, onShare, isSel
                 </div>
                 {/* Touch screens: one menu button instead of the hover action bar */}
                 {onContextMenu && (
-                    <button type="button" aria-label={i18n.t('common.action_name',{action:i18n.t('ui_copy.file_actions'),name})} onClick={(e) => { e.stopPropagation(); onContextMenu(e) }} className="file-card-more absolute end-2 top-2 z-10 hidden h-8 w-8 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md">
-                        <MoreHorizontal className="h-4 w-4" />
+                    <button type="button" aria-label={i18n.t('common.action_name',{action:i18n.t('ui_copy.file_actions'),name})} onClick={(e) => { e.stopPropagation(); onContextMenu(e) }} className="file-card-more absolute end-2 top-2 z-10 hidden h-8 w-8 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md"
+                        style={photoTile ? { width: 28, height: 28, top: 4, insetInlineEnd: 4, background: 'rgb(0 0 0 / 0.22)' } : undefined}>
+                        <MoreHorizontal className="h-4 w-4" style={photoTile ? { width: 14, height: 14 } : undefined} />
                     </button>
                 )}
             </div>

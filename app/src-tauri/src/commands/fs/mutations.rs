@@ -649,3 +649,104 @@ pub async fn cmd_move_files(
     .map_err(|error| error.message)?;
     Ok(true)
 }
+
+/// A `[TD] title` text message: everything after it in the channel starts a new section.
+#[derive(serde::Serialize)]
+pub struct Separator {
+    pub id: i32,
+    pub title: String,
+}
+
+/// Text after a leading `[TD]` marker (case-insensitive), if the text starts with one.
+pub(crate) fn separator_title(text: &str) -> Option<&str> {
+    let text = text.trim_start();
+    text.get(..4)
+        .filter(|head| head.eq_ignore_ascii_case("[td]"))
+        .map(|_| text[4..].trim())
+}
+
+async fn separator_peer(
+    state: &TelegramState,
+    account: &AccountGuard,
+    folder_id: Option<i64>,
+) -> Result<(Client, Peer), String> {
+    let client = state
+        .client
+        .lock()
+        .await
+        .clone()
+        .ok_or("Client not connected")?;
+    account.validate_client(&client).await?;
+    let peer = resolve_peer(&client, folder_id, &state.peer_cache).await?;
+    account.validate()?;
+    Ok((client, peer))
+}
+
+/// Text-only `[TD]` messages in a folder; markers on files are read from the file name.
+#[tauri::command]
+pub async fn cmd_get_separators(
+    folder_id: Option<i64>,
+    state: State<'_, TelegramState>,
+    app: tauri::AppHandle,
+    owner_id: Option<String>,
+) -> Result<Vec<Separator>, String> {
+    let account = file_mutation_account(&app, owner_id.as_deref())?;
+    let (client, peer) = separator_peer(state.inner(), &account, folder_id).await?;
+    let mut separators = std::collections::BTreeMap::new();
+    let mut keep = |message: &Message| {
+        if message.media().is_none() {
+            if let Some(title) = separator_title(message.text()).filter(|title| !title.is_empty()) {
+                separators.insert(message.id(), title.to_string());
+            }
+        }
+    };
+    // Telegram's search index lags for new messages, so the newest history is read directly.
+    let mut recent = client.iter_messages(&peer).limit(200);
+    while let Some(message) = recent.next().await.map_err(|error| error.to_string())? {
+        keep(&message);
+    }
+    // Server-side search finds older markers cheaply on large channels.
+    // shortcut: only the newest 500 matches are read, raise the limit if a channel needs more sections.
+    let mut found = client.search_messages(&peer).query("[TD]").limit(500);
+    while let Some(message) = found.next().await.map_err(|error| error.to_string())? {
+        keep(&message);
+    }
+    account.validate()?;
+    Ok(separators.into_iter().map(|(id, title)| Separator { id, title }).collect())
+}
+
+/// Sends a `[TD] title` message that starts a new section in the folder.
+#[tauri::command]
+pub async fn cmd_add_separator(
+    folder_id: Option<i64>,
+    title: String,
+    state: State<'_, TelegramState>,
+    app: tauri::AppHandle,
+    owner_id: Option<String>,
+) -> Result<Separator, String> {
+    let title = title.trim().to_string();
+    if title.is_empty() {
+        return Err("Separator title is empty".into());
+    }
+    let account = file_mutation_account(&app, owner_id.as_deref())?;
+    let (client, peer) = separator_peer(state.inner(), &account, folder_id).await?;
+    let message = client
+        .send_message(&peer, format!("[TD] {title}"))
+        .await
+        .map_err(|error| error.to_string())?;
+    account.validate()?;
+    Ok(Separator { id: message.id(), title })
+}
+
+#[cfg(test)]
+mod separator_tests {
+    use super::separator_title;
+
+    #[test]
+    fn reads_marker_titles() {
+        assert_eq!(separator_title("[TD] Trip 2"), Some("Trip 2"));
+        assert_eq!(separator_title("  [td]Trip"), Some("Trip"));
+        assert_eq!(separator_title("Trip [TD]"), None);
+        assert_eq!(separator_title("[T"), None);
+    }
+}

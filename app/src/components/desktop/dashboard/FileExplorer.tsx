@@ -6,7 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../../context/SettingsContext';
 import { FileCard, IS_PHONE } from './FileCard';
 import { EmptyState } from './EmptyState';
-import { TelegramFile, TelegramFolder } from '../../../types';
+import { TelegramFile, TelegramFolder, type Separator } from '../../../types';
+import { buildSections } from '../../../utils/separators';
+import { SectionRule } from '../../shared/SectionRule';
 import { ContextMenu } from './ContextMenu';
 import { FileListItem } from './FileListItem';
 import { Skeleton } from '../../ui';
@@ -15,10 +17,17 @@ import { quietMetrics } from '../../../design/contracts';
 export type SortField = 'name' | 'size' | 'date';
 export type SortDirection = 'asc' | 'desc';
 
-const GRID_GAP = quietMetrics.fileGrid.gap;
+// Phones use hairline gaps, like Photos.
+const GRID_GAP = IS_PHONE ? 2 : quietMetrics.fileGrid.gap;
 const MIN_CARD_WIDTH = quietMetrics.fileGrid.minimumCardWidth;
 const MIN_CARD_HEIGHT = quietMetrics.fileGrid.minimumCardHeight;
 const LIST_ROW_HEIGHT = quietMetrics.listRowHeight.desktop;
+const SEPARATOR_HEIGHT = 40;
+
+type Cell = TelegramFile | 'upload' | 'upload-folder';
+type SeparatorRow = { separator: string; filesAbove: boolean };
+const isSeparatorRow = (item: unknown): item is SeparatorRow => typeof item === 'object' && item !== null && 'separator' in item;
+
 
 interface FileExplorerProps {
     files: TelegramFile[];
@@ -48,6 +57,8 @@ interface FileExplorerProps {
     onTogglePinned?: (file: TelegramFile) => void;
     syncProgress?: { active: boolean; count: number };
     selectionDisabled?: boolean;
+    /** Text `[TD]` markers of this folder; undefined outside a single folder (no sections). */
+    separators?: Separator[];
 }
 
 
@@ -88,7 +99,7 @@ function useGridColumns(containerRef: React.RefObject<HTMLDivElement | null>, re
 export function FileExplorer({
     files, loading, showEmptyFolder = true, error, viewMode, selectedIds, activeFolderId,
     onFileClick, onDelete, onDownload, onPreview, onManualUpload, onFolderUpload, showFolderUpload, onToggleSelection, onShare, onRename, onFileMove,
-    folders, cardScale, sortField, sortDirection, onSortChange, onToggleFavorite, onTogglePinned, syncProgress, selectionDisabled = false
+    folders, cardScale, sortField, sortDirection, onSortChange, onToggleFavorite, onTogglePinned, syncProgress, selectionDisabled = false, separators
 }: FileExplorerProps) {
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; file: TelegramFile } | null>(null);
     const { t } = useTranslation();
@@ -119,6 +130,11 @@ export function FileExplorer({
     // inventory refresh removes the exact row that opened the menu.
     if (contextMenu && !files.includes(contextMenu.file)) setContextMenu(null);
 
+    // iPhone shows date order like Photos: oldest at the top, newest at the bottom, and the folder
+    // opens scrolled to the bottom.
+    const photosLayout = IS_PHONE && sortField === 'date';
+    const direction: SortDirection = photosLayout ? 'asc' : sortDirection;
+
     const sortedFiles = useMemo(() => {
         return [...files].sort((a, b) => {
             let comparison = 0;
@@ -133,38 +149,59 @@ export function FileExplorer({
                     comparison = (a.created_at || '').localeCompare(b.created_at || '');
                     break;
             }
-            return sortDirection === 'asc' ? comparison : -comparison;
+            return direction === 'asc' ? comparison : -comparison;
         });
-    }, [files, settings.language, sortField, sortDirection]);
+    }, [files, settings.language, sortField, direction]);
+
+    // In date order a `[TD] title` message or file starts a section; newest first when descending.
+    const sections = useMemo(() => {
+        if (!separators || sortField !== 'date') return null;
+        return buildSections(files, separators, direction === 'desc');
+    }, [files, separators, sortField, direction]);
+
+    const orderedFiles = useMemo(() => sections ? sections.flatMap(group => group.files) : sortedFiles, [sections, sortedFiles]);
 
     const handlePreviewRequest = useCallback((file: TelegramFile) => {
-        onPreview(file, sortedFiles);
-    }, [onPreview, sortedFiles]);
+        onPreview(file, orderedFiles);
+    }, [onPreview, orderedFiles]);
 
+    // Each chunk is an optional section rule plus its cells: the rule comes before its files in
+    // ascending order and after them (files above) in descending order. Upload tiles come last.
+    const chunks = useMemo(() => {
+        // Phones end on the newest photos; Upload lives in the top bar.
+        const tail: Cell[] = IS_PHONE ? [] : ['upload'];
+        if (showFolderUpload && !IS_PHONE) tail.push('upload-folder');
+        const filesAbove = direction === 'desc';
+        const list: { rule: SeparatorRow | null; cells: Cell[] }[] = sections
+            ? sections.map(group => ({ rule: group.title === null ? null : { separator: group.title, filesAbove }, cells: group.files as Cell[] }))
+            : [{ rule: null, cells: sortedFiles }];
+        return [...list, { rule: null, cells: tail }];
+    }, [sections, sortedFiles, showFolderUpload, direction]);
 
     const gridRows = useMemo(() => {
-        const rows: (TelegramFile | 'upload' | 'upload-folder')[][] = [];
-        const tail: ('upload' | 'upload-folder')[] = ['upload'];
-        if (showFolderUpload) tail.push('upload-folder');
-        const itemsWithUpload: (TelegramFile | 'upload' | 'upload-folder')[] = [...sortedFiles, ...tail];
-        for (let i = 0; i < itemsWithUpload.length; i += columns) {
-            rows.push(itemsWithUpload.slice(i, i + columns));
+        const rows: (Cell[] | SeparatorRow)[] = [];
+        for (const chunk of chunks) {
+            if (chunk.rule && !chunk.rule.filesAbove) rows.push(chunk.rule);
+            for (let i = 0; i < chunk.cells.length; i += columns) {
+                rows.push(chunk.cells.slice(i, i + columns));
+            }
+            if (chunk.rule?.filesAbove) rows.push(chunk.rule);
         }
         return rows;
-    }, [sortedFiles, columns, showFolderUpload]);
+    }, [chunks, columns]);
 
 
-    const listItems = useMemo(() => {
-        const tail: ('upload' | 'upload-folder')[] = ['upload'];
-        if (showFolderUpload) tail.push('upload-folder');
-        return [...sortedFiles, ...tail];
-    }, [sortedFiles, activeFolderId, showFolderUpload]);
+    const listItems = useMemo(
+        () => chunks.flatMap(chunk => !chunk.rule ? chunk.cells
+            : chunk.rule.filesAbove ? [...chunk.cells, chunk.rule] : [chunk.rule, ...chunk.cells]),
+        [chunks],
+    );
 
 
     const gridVirtualizer = useVirtualizer({
         count: gridRows.length,
         getScrollElement: () => parentRef.current,
-        estimateSize: useCallback(() => cardHeight, [cardHeight]),
+        estimateSize: useCallback((index: number) => isSeparatorRow(gridRows[index]) ? SEPARATOR_HEIGHT : cardHeight, [cardHeight, gridRows]),
         overscan: 2,
         gap: GRID_GAP,
     });
@@ -172,7 +209,7 @@ export function FileExplorer({
     const listVirtualizer = useVirtualizer({
         count: listItems.length,
         getScrollElement: () => parentRef.current,
-        estimateSize: () => LIST_ROW_HEIGHT,
+        estimateSize: (index) => isSeparatorRow(listItems[index]) ? SEPARATOR_HEIGHT : LIST_ROW_HEIGHT,
         overscan: 5,
     });
 
@@ -184,10 +221,21 @@ export function FileExplorer({
         listVirtualizer.scrollToOffset(0);
     }, [activeFolderId, gridVirtualizer, listVirtualizer]);
 
+    // Photos layout: open at the bottom and stay there while files load, until the user scrolls up.
+    const stickToBottom = useRef(true);
+    useEffect(() => { stickToBottom.current = true; }, [activeFolderId, photosLayout]);
+    useEffect(() => {
+        const element = parentRef.current;
+        if (!photosLayout || !element || !stickToBottom.current) return;
+        const frame = requestAnimationFrame(() => { element.scrollTop = element.scrollHeight; });
+        return () => cancelAnimationFrame(frame);
+    }, [photosLayout, activeFolderId, gridRows.length, listItems.length, viewMode]);
+
     // Remeasure the grid virtualizer when columns or cardHeight changes to prevent overlapping
     useEffect(() => {
         gridVirtualizer.measure();
-    }, [columns, cardHeight, gridVirtualizer]);
+        listVirtualizer.measure();
+    }, [columns, cardHeight, gridRows, listItems, gridVirtualizer, listVirtualizer]);
 
     const SortIcon = ({ field }: { field: SortField }) => {
         if (sortField !== field) return <ArrowUpDown className="h-3 w-3 opacity-40" />;
@@ -242,6 +290,11 @@ export function FileExplorer({
             ref={parentRef}
             data-testid="file-explorer"
             className={`custom-scrollbar flex-1 overflow-auto p-3${selectedIds.length ? ' selecting' : ''}`}
+            style={IS_PHONE ? { padding: '0 0 2px' } : undefined}
+            onScroll={photosLayout ? (event) => {
+                const element = event.currentTarget;
+                stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+            } : undefined}
         >
             {syncProgress?.active && syncProgress.count > 0 && (
                 <div className="sticky top-0 z-10 mx-auto mb-3 flex w-fit items-center gap-2 rounded-full border border-app-accent/20 bg-app-surface-raised px-3 py-1.5 text-xs text-app-text-secondary shadow-lg" role="status" aria-live="polite">
@@ -257,6 +310,11 @@ export function FileExplorer({
                     >
                         {gridVirtualizer.getVirtualItems().map((virtualRow) => {
                             const row = gridRows[virtualRow.index];
+                            if (isSeparatorRow(row)) return (
+                                <div key={virtualRow.key} className="absolute top-0 left-0 w-full" style={{ height: `${SEPARATOR_HEIGHT}px`, transform: `translateY(${virtualRow.start}px)`, paddingInline: IS_PHONE ? 12 : undefined }}>
+                                    <SectionRule title={row.separator} filesAbove={row.filesAbove} />
+                                </div>
+                            );
                             return (
                                 <div
                                     key={virtualRow.key}
@@ -301,7 +359,7 @@ export function FileExplorer({
                                                 key={`${file.folder_id ?? 'home'}:${file.id}`}
                                                 file={file}
                                                 isSelected={selectedIds.includes(file.id)}
-                                                onClick={(e) => onFileClick(e, file, sortedFiles)}
+                                                onClick={(e) => onFileClick(e, file, orderedFiles)}
                                                 onContextMenu={(e) => handleContextMenu(e, file)}
                                                 onDelete={() => onDelete(file)}
                                                 onDownload={() => onDownload(file)}
@@ -343,6 +401,11 @@ export function FileExplorer({
                     >
                         {listVirtualizer.getVirtualItems().map((virtualItem) => {
                             const item = listItems[virtualItem.index];
+                            if (isSeparatorRow(item)) return (
+                                <div key={`separator-${virtualItem.index}`} className="absolute top-0 left-0 w-full" style={{ height: `${SEPARATOR_HEIGHT}px`, transform: `translateY(${virtualItem.start}px)` }}>
+                                    <SectionRule title={item.separator} filesAbove={item.filesAbove} />
+                                </div>
+                            );
                             if (item === 'upload') {
                                 return (
                                     <div
@@ -387,7 +450,7 @@ export function FileExplorer({
                                     <FileListItem
                                         file={file}
                                         selectedIds={selectedIds}
-                                        onFileClick={(e, clickedFile) => onFileClick(e, clickedFile, sortedFiles)}
+                                        onFileClick={(e, clickedFile) => onFileClick(e, clickedFile, orderedFiles)}
                                         handleContextMenu={handleContextMenu}
                                         disableDrag={selectionDisabled}
                                     />
@@ -414,7 +477,7 @@ export function FileExplorer({
                     }}
                     onPreview={() => {
                         if (contextMenu.file.type === 'folder') {
-                             onFileClick({ preventDefault: () => { }, stopPropagation: () => { } } as React.MouseEvent, contextMenu.file, sortedFiles);
+                             onFileClick({ preventDefault: () => { }, stopPropagation: () => { } } as React.MouseEvent, contextMenu.file, orderedFiles);
                         } else {
                             handlePreviewRequest(contextMenu.file);
                         }

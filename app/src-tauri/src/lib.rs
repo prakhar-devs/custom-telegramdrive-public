@@ -1584,6 +1584,8 @@ pub fn run() {
             commands::cmd_scan_folders,
             commands::cmd_get_archived_channels,
             commands::cmd_get_group_channels,
+            commands::cmd_get_separators,
+            commands::cmd_add_separator,
             commands::cmd_search_global,
             commands::search::cmd_search_local,
             commands::search::cmd_search_saved,

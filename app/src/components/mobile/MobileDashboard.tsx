@@ -1,5 +1,5 @@
 import { lazy, useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { Folder, Download, Menu, LogOut, RefreshCw, UploadCloud, MoreVertical, Trash2, Pencil, Globe, Shield, Lock, ChevronDown, Share2, Link, Copy, Check, X, Loader2, Wifi, Activity, Zap, Eye, EyeOff, HelpCircle, ExternalLink, Pause, Play, RotateCcw, CheckCircle2, Database, Heart } from 'lucide-react';
+import { Folder, Download, Menu, Minus, LogOut, RefreshCw, UploadCloud, MoreVertical, Trash2, Pencil, Globe, Shield, Lock, ChevronDown, Share2, Link, Copy, Check, X, Loader2, Wifi, Activity, Zap, Eye, EyeOff, HelpCircle, ExternalLink, Pause, Play, RotateCcw, CheckCircle2, Database, Heart } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { onOpenUrl } from '@tauri-apps/plugin-deep-link';
@@ -22,7 +22,7 @@ import { useFileOperations } from '../../hooks/useFileOperations';
 import { formatBytes, isMediaFile, isPdfFile, isImageFile, nativeShareOrCopy, copyToClipboard } from '../../utils';
 import { LazyFeatureBoundary } from '../shared/LazyFeatureBoundary';
 import { useTheme } from '../../context/ThemeContext';
-import { TelegramFile, TelegramFolder, ShareInfo, BandwidthStats } from '../../types';
+import { TelegramFile, TelegramFolder, ShareInfo, BandwidthStats, type Separator } from '../../types';
 import { useSettings } from '../../context/SettingsContext';
 import { useSupporter } from '../../context/SupporterContext';
 import { version as appVersion } from '../../../package.json';
@@ -522,6 +522,13 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
     enabled: !!store,
   });
 
+  // `[TD] title` text messages of the open folder (sections in the file list).
+  const { data: separators } = useQuery({
+    queryKey: ['td-separators', 'android', activeFolderId],
+    queryFn: () => invoke<Separator[]>('cmd_get_separators', { folderId: activeFolderId }),
+    enabled: !!store,
+  });
+
   const { data: playbackHistory = [] } = useQuery({
     queryKey: ['android-playback-history'],
     queryFn: () => invoke<AndroidPlaybackHistoryEntry[]>('cmd_get_android_playback_history'),
@@ -620,13 +627,28 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
         onClick: () => handleFolderShareInvite(folder),
       },
       {
+        label: 'Add separator',
+        icon: <Minus className="w-4 h-4" />,
+        onClick: async () => {
+          setFolderActionMenu(null);
+          const title = prompt('Separator title (sent as "[TD] title")')?.trim();
+          if (!title) return;
+          try {
+            await invoke('cmd_add_separator', { folderId: folder.id, title });
+            await queryClient.invalidateQueries({ queryKey: ['td-separators', 'android', folder.id] });
+          } catch (error) {
+            toast.error(String(error));
+          }
+        },
+      },
+      {
         label: 'Delete',
         icon: <Trash2 className="w-4 h-4" />,
         onClick: () => handleFolderDelete(folder.id, folder.name),
         destructive: true,
       },
     ];
-  }, [handleFolderDelete, handleFolderVisibilityToggle, handleFolderShareInvite]);
+  }, [handleFolderDelete, handleFolderVisibilityToggle, handleFolderShareInvite, queryClient]);
 
   const handleSelectAll = useCallback(() => {
     if (selectedIds.length === allFiles.length) {
@@ -893,6 +915,7 @@ export default function MobileDashboard({ onLogout }: { onLogout?: () => void })
               activeFolderId={activeFolderId}
               scrollElementRef={scrollRootRef}
               disableVirtualization={isTelevision}
+              separators={separators ?? []}
             />
           </div>
         )}

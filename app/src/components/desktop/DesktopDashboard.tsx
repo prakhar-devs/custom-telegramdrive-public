@@ -21,13 +21,14 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 
-import { TelegramFile, BandwidthStats, type SmartView, type StorageInsightResult, type DriveGuideAccountProgress, type DriveGuideFileRef } from '../../types';
+import { TelegramFile, BandwidthStats, type Separator, type SmartView, type StorageInsightResult, type DriveGuideAccountProgress, type DriveGuideFileRef } from '../../types';
 import type { DriveGuideRecovery } from '../../services/driveGuide';
 import type { WorkspaceHubTab } from '../workspace/WorkspaceHub';
 import { formatBytes, isMediaFile, isPdfFile, isArchiveFile, isImageFile, copyToClipboard } from '../../utils';
 
 // Components
 import { Sidebar } from './dashboard/Sidebar';
+import { AddSeparatorDialog } from './dashboard/AddSeparatorDialog';
 import { TopBar } from './dashboard/TopBar';
 import { FileExplorer, type SortDirection, type SortField } from './dashboard/FileExplorer';
 import { IS_PHONE } from './dashboard/FileCard';
@@ -153,6 +154,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     const [pendingGuideAction, setPendingGuideAction] = useState<{ ownerId: string; file: DriveGuideFileRef; action: 'open' } | null>(null);
     const [guideActionBusy, setGuideActionBusy] = useState(false);
     const [createFolderRequest, setCreateFolderRequest] = useState(0);
+    const [addingSeparator, setAddingSeparator] = useState(false);
     const [activeSmartView, setActiveSmartView] = useState<SmartView | null>('recents');
     const [insightSummary, setInsightSummary] = useState<{ scope: string; count: number; complete: boolean } | null>(null);
     const [searchTerm, setSearchTerm] = useState("");
@@ -348,8 +350,25 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     const isCrossFolderView = activeSmartView !== null
         || searchFilters.scope === 'all';
     useEffect(() => { if (isCrossFolderView) setSelectedIds([]); }, [isCrossFolderView]);
+    // `[TD] title` text messages of the open folder; refreshed on open, Sync and after adding one.
+    const separatorKey = ['td-separators', accountId, activeFolderId] as const;
+    const { data: separators } = useQuery({
+        queryKey: separatorKey,
+        queryFn: () => invoke<Separator[]>('cmd_get_separators', { ownerId: accountId, folderId: activeFolderId }),
+        enabled: Boolean(accountId) && !isCrossFolderView,
+    });
+    const handleAddSeparator = async (title: string) => {
+        try {
+            await invoke<Separator>('cmd_add_separator', { ownerId: accountId, folderId: activeFolderId, title });
+            await queryClient.invalidateQueries({ queryKey: separatorKey });
+        } catch (error) {
+            toast.error(String(error));
+            throw error;
+        }
+    };
 
     const handleManualSync = useCallback(async () => {
+        void queryClient.invalidateQueries({ queryKey: ['td-separators'] });
         const refreshCurrentFolder = activeSmartView === null
             ? queryClient.invalidateQueries({
                 queryKey: fileQueryKey(accountId, activeFolderId),
@@ -1146,6 +1165,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                     onSettingsClick={() => setShowSettings(true)}
                     onRemoteUploadClick={() => setShowRemoteUpload(true)}
                     onNewFolderClick={() => setCreateFolderRequest((value) => value + 1)}
+                    onAddSeparator={isCrossFolderView ? undefined : () => setAddingSeparator(true)}
                     onShowShortcuts={() => setShowShortcuts(true)}
                     onShowHelp={() => setShowHelp(true)}
                 />
@@ -1197,7 +1217,9 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
                     onTogglePinned={(file) => void updateActivityFlag(file, 'pinned')}
                     syncProgress={search.enabled ? undefined : folderSyncProgress}
                     selectionDisabled={isCrossFolderView}
+                    separators={isCrossFolderView ? undefined : separators ?? []}
                 />
+                {addingSeparator && <AddSeparatorDialog onClose={() => setAddingSeparator(false)} onAdd={handleAddSeparator} />}
             </section>
 
             {/* iPhone channel list, opened from the Channels tab. */}
