@@ -1352,23 +1352,54 @@ pub fn run() {
             let bandwidth_for_server=app.state::<Arc<bandwidth::BandwidthManager>>().inner().clone();
             let share_account_root = app.path().app_data_dir()?;
             tauri::async_runtime::spawn(async move {
-                let Some(listener) = stream_listener else {
+                #[allow(unused_mut)] // reassigned only by the iOS restart path
+                let Some(mut listener) = stream_listener else {
                     return;
                 };
-                match server::start_server_with_listener(
-                    server::StreamContext {
-                        state,
-                        token: token_for_server,
-                        db_pool: db_pool_for_server,
-                        transcode_manager: transcode_for_server,
-                        crypto_state: crypto_for_server,
-                        account_root: share_account_root,
-                        network: network_for_server,
-                        bandwidth: bandwidth_for_server,
-                    },
-                    listener,
-                ) {
+                let context = server::StreamContext {
+                    state,
+                    token: token_for_server,
+                    db_pool: db_pool_for_server,
+                    transcode_manager: transcode_for_server,
+                    crypto_state: crypto_for_server,
+                    account_root: share_account_root,
+                    network: network_for_server,
+                    bandwidth: bandwidth_for_server,
+                };
+                loop {
+                #[cfg(target_os = "ios")]
+                let address = listener.local_addr().ok();
+                #[cfg(target_os = "ios")]
+                let port = address.map(|address| address.port()).unwrap_or(0);
+                match server::start_server_with_listener(context.clone(), listener) {
                     Ok(server) => {
+                        // iOS kills the listening socket while the app is suspended; the
+                        // server keeps running but accepts nothing, so stop it once the
+                        // port stops answering and rebind below.
+                        #[cfg(target_os = "ios")]
+                        let restart = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                        #[cfg(target_os = "ios")]
+                        let watchdog = {
+                            let handle = server.handle();
+                            let restart = restart.clone();
+                            tauri::async_runtime::spawn(async move {
+                                loop {
+                                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                                    let alive = tokio::time::timeout(
+                                        std::time::Duration::from_secs(1),
+                                        tokio::net::TcpStream::connect(address.unwrap_or(([127, 0, 0, 1], port).into())),
+                                    )
+                                    .await
+                                    .is_ok_and(|connected| connected.is_ok());
+                                    if !alive {
+                                        log::warn!("Streaming server stopped answering on port {port}; restarting it");
+                                        restart.store(true, std::sync::atomic::Ordering::SeqCst);
+                                        handle.stop(false).await;
+                                        return;
+                                    }
+                                }
+                            })
+                        };
                         let server_handle = server.handle();
                         let handle_was_stored = match handle_for_runtime.lock() {
                             Ok(mut handle) => {
@@ -1393,8 +1424,29 @@ pub fn run() {
                         if let Ok(mut handle) = handle_for_runtime.lock() {
                             *handle = None;
                         }
+                        #[cfg(target_os = "ios")]
+                        {
+                            watchdog.abort();
+                            if restart.load(std::sync::atomic::Ordering::SeqCst) {
+                                // The watchdog ended: restart on the same port (stream URLs carry it).
+                                let mut rebound = None;
+                                for _ in 0..20 {
+                                    match server::bind_stream_listener(port) {
+                                        Ok(next) => { rebound = Some(next); break; }
+                                        Err(error) => log::warn!("Streaming server rebind failed: {error}"),
+                                    }
+                                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                                }
+                                if let Some(next) = rebound {
+                                    listener = next;
+                                    continue;
+                                }
+                            }
+                        }
                     }
                     Err(error) => log::error!("Streaming server failed to start: {error}"),
+                }
+                break;
                 }
             });
 
@@ -1531,6 +1583,7 @@ pub fn run() {
             commands::cmd_remove_profile,
             commands::cmd_scan_folders,
             commands::cmd_get_archived_channels,
+            commands::cmd_get_group_channels,
             commands::cmd_search_global,
             commands::search::cmd_search_local,
             commands::search::cmd_search_saved,

@@ -274,8 +274,9 @@ export function useTelegramConnection(onLogoutParent: () => void) {
             if (!ownerId) return;
             const scannedSession = verifiedFolderSession.current;
             const scannedFolders = await invoke<TelegramFolder[]>('cmd_scan_folders', { ownerId });
-            const archivedIds = await invoke<number[]>('cmd_get_archived_channels', { ownerId }).catch(() => [] as number[]);
-            const foundFolders = scannedFolders.map(folder => ({ ...folder, archived: archivedIds.includes(folder.id) }));
+            const [archivedIds, groupIds] = await Promise.all(['cmd_get_archived_channels', 'cmd_get_group_channels']
+                .map(command => invoke<number[]>(command, { ownerId }).catch(() => [] as number[])));
+            const foundFolders = scannedFolders.map(folder => ({ ...folder, archived: archivedIds.includes(folder.id), is_group: groupIds.includes(folder.id) }));
             if (verifiedFolderSession.current !== scannedSession) return;
             needsReconnectScan.current = false;
             setFolders(foundFolders);
@@ -314,10 +315,11 @@ export function useTelegramConnection(onLogoutParent: () => void) {
         }
     };
 
-    const handleCreateFolder = async (name: string) => {
+    const handleCreateFolder = async (name: string, group = false) => {
         try {
             if (!store || !isCurrent()) throw new Error('Folder layout is unavailable');
-            const newFolder = await invoke<TelegramFolder>('cmd_create_folder', { name, ownerId: folderSession.owner });
+            const created = await invoke<TelegramFolder>('cmd_create_folder', { name, group, ownerId: folderSession.owner });
+            const newFolder = { ...created, is_group: group };
             if (!isCurrent()) throw new Error('ACCOUNT_CHANGED');
             await rememberFolders([...currentFolders.current.filter(folder => folder.id !== newFolder.id), newFolder]);
             if (isCurrent()) toast.success(`Folder "${name}" created.`);
